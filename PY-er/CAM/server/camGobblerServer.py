@@ -149,9 +149,19 @@ async def main():
             print_status()
             await asyncio.sleep(1)
 
+    async def heartbeat():
+        while True:
+            print("Event loop alive", flush=True)
+            await asyncio.sleep(1)
+
+
     psl = asyncio.create_task(print_status_loop())
     tasks.add(psl)
     psl.add_done_callback(tasks.discard)
+
+    hb = asyncio.create_task(heartbeat())
+    tasks.add(hb)
+    hb.add_done_callback(tasks.discard)
                     
 
     app = web.Application(client_max_size=100_000)
