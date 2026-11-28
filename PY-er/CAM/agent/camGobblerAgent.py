@@ -56,7 +56,8 @@ async def main():
             async with session.post(URL, json={
                 'sdp': pc.localDescription.sdp,
                 'type': pc.localDescription.type,
-                'host_id': HOST_ID
+                'host_id': HOST_ID,
+                'src_ip': socket.gethostbyname(socket.gethostname())
             }) as response:
                 response.raise_for_status()
                 answer = await response.json()

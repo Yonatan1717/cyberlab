@@ -80,7 +80,7 @@ async def main():
             print(f'Host {host_id} already exists, only one connection per host is allowed.')
             return web.Response(status=400, text=f'Host {host_id} already exists')
         
-        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, "src_ip": request.remote}
+        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, "src_ip": params['src_ip']}
 
         @pc.on('track')
         def on_track(track):
@@ -147,7 +147,7 @@ async def main():
     async def print_status_loop():
         while True:
             print_status()
-            await asyncio.sleep(0.3)
+            await asyncio.sleep(1)
 
     psl = asyncio.create_task(print_status_loop())
     tasks.add(psl)
