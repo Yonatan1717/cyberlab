@@ -21,6 +21,7 @@ class TestVideo(VideoStreamTrack):
         self.cap = cv2.VideoCapture(0)
         is_opened = self.cap.isOpened()
         while not is_opened:
+            self.cap.release()
             self.cap = cv2.VideoCapture(0)
             is_opened = self.cap.isOpened()
             await asyncio.sleep(1)
