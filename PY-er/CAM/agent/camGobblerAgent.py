@@ -1,4 +1,3 @@
-"""Local WebRTC benchmark: generated video only, no camera access."""
 import asyncio
 import socket
 import time
