@@ -1,5 +1,6 @@
 """Local WebRTC benchmark receiver. Start before camTest_webrtc.py."""
 import asyncio
+import os
 import time
 
 import cv2
@@ -13,6 +14,8 @@ import signal
 HOST = '0.0.0.0'
 PORT = 6060
 WINDOW = 'WebRTC local test - Q to quit'
+
+STATUS_FORMAT = "HOST: {}\n\tFPS: {:.2f}\n\tSrcIP: {}"
 
 
 async def main():
@@ -132,6 +135,22 @@ async def main():
                 cv2.destroyWindow(host_id)
             except cv2.error:
                 pass
+
+    def print_status():
+        print("\033[2J\033[H", end="")
+        for host_id, v_dict in peers.items():
+            fps = v_dict.get('shown_fps', 0.0)
+            src_ip = v_dict.get('src_ip', 'N/A')
+            print(STATUS_FORMAT.format(host_id, fps, src_ip), flush=True)
+
+    async def print_status_loop():
+        while True:
+            print_status()
+            await asyncio.sleep(0.3)
+
+    psl = asyncio.create_task(print_status_loop())
+    tasks.add(psl)
+    psl.add_done_callback(tasks.discard)
                     
 
     app = web.Application(client_max_size=100_000)
@@ -149,7 +168,7 @@ async def main():
                 if not "display_task" in v_dict:
                     task = asyncio.create_task(display_loop(host_id))
                     tasks.add(task)
-                    task.add_done_callback(lambda t: tasks.discard(t))
+                    task.add_done_callback(tasks.discard)
                     v_dict['display_task'] = task
 
                 elif v_dict['display_task'].done():
