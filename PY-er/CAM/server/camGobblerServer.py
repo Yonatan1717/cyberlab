@@ -9,7 +9,8 @@ import numpy as np
 from aiohttp import web
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import MediaStreamError
-import signal
+from colorama import just_fix_windows_console
+just_fix_windows_console()
 
 HOST = '0.0.0.0'
 PORT = 6060
@@ -79,7 +80,7 @@ async def main():
             print(f'Host {host_id} already exists, only one connection per host is allowed.')
             return web.Response(status=400, text=f'Host {host_id} already exists')
         
-        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0}
+        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, "src_ip": request.remote}
 
         @pc.on('track')
         def on_track(track):
