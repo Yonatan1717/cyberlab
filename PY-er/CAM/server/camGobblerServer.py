@@ -137,21 +137,21 @@ async def main():
             except cv2.error:
                 pass
 
-    # def print_status():
-    #     print("\033[2J\033[H", end="")
-    #     for host_id, v_dict in peers.items():
-    #         fps = v_dict.get('shown_fps', 0.0)
-    #         src_ip = v_dict.get('src_ip', 'N/A')
-    #         print(STATUS_FORMAT.format(host_id, fps, src_ip), flush=True)
+    def print_status():
+        print("\033[2J\033[H", end="")
+        for host_id, v_dict in peers.items():
+            fps = v_dict.get('shown_fps', 0.0)
+            src_ip = v_dict.get('src_ip', 'N/A')
+            print(STATUS_FORMAT.format(host_id, fps, src_ip), flush=True)
 
-    # async def print_status_loop():
-    #     while True:
-    #         print_status()
-    #         await asyncio.sleep(1)
+    async def print_status_loop():
+        while True:
+            print_status()
+            await asyncio.sleep(1)
 
-    # psl = asyncio.create_task(print_status_loop())
-    # tasks.add(psl)
-    # psl.add_done_callback(tasks.discard)
+    psl = asyncio.create_task(print_status_loop())
+    tasks.add(psl)
+    psl.add_done_callback(tasks.discard)
                     
 
     app = web.Application(client_max_size=100_000)
