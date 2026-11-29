@@ -216,6 +216,8 @@ try {
     fileTransfer $hostInfoMapping $adminCredential $handledHostListPath "handledHostList.txt" 
     fileTransfer $hostInfoMapping $adminCredential $camPath $camExeName
     write-host "File transfer completed." -ForegroundColor Green
+
+    sleep -seconds 60
     
 } finally {
     if ($hasMutex) { $mutex.ReleaseMutex() }
