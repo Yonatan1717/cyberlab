@@ -46,8 +46,8 @@ function Remove-LocalAndRemoteCopies($sharePath, $hostInfoMapping, $adminCredent
 
 
 # check if handled host list exists and is not empty
-$selfPath = $MyInvocation.MyCommand.Source
-$name = $MyInvocation.MyCommand.Name
+$selfPath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+$name = [System.IO.Path]::GetFileName($selfPath)
 $shareName = "rep_dir_$env:COMPUTERNAME"
 $sharePath = "C:\$shareName"
 $hasMutex = $false
