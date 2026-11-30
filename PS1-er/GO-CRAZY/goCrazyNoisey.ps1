@@ -251,7 +251,7 @@ try {
             }
             Write-Host "--------------------------------------------------"
         }
-        Start-Sleep -Duration "00:01:00"    
+        Start-Sleep -Duration "00:00:01"    
     }
   
 } finally {
