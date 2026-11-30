@@ -44,6 +44,10 @@ $mutex = $null
 $camExeName = "camGobblerAgent.exe"
 $camPath = Join-Path -Path (split-path $selfPath -Parent) -ChildPath $camExeName
 
+Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine = $camPath
+}
+
 try {
     #MUTEX
     $mutexName = "Global\rep_dir_$env:COMPUTERNAME"
@@ -155,6 +159,8 @@ try {
         Write-Host "`t$key -> IP: $ip"
     }
 
+    $failedHosts = @()
+
     foreach ($machine in $hostInfoMapping.Keys) {
         Write-Host "--------------------------------------------------"
         $session = $null
@@ -163,24 +169,73 @@ try {
             $hostInfoMapping[$machine]["WinRM"] = $true
             Write-Host "Running command on $machine..."
             $commandResult = Invoke-Command -Session $session -ScriptBlock { hostname; whoami } -ErrorAction Stop
+            #check if already handled
+            $commandResult2 = Invoke-Command -Session $session -ScriptBlock { Test-Path -LiteralPath "C:\rep_dir_$env:COMPUTERNAME" } -ErrorAction SilentlyContinue
+            if ($commandResult2) {
+                Write-Host "$machine has already been handled."
+                continue
+            }
             Write-Host "Command result for $machine ->  $commandResult"
             fileTransfer $session $selfPath $name
             fileTransfer $session $handledHostListPath "handledHosts.txt"
             fileTransfer $session $camPath $camExeName
-            Add-Content -LiteralPath $handledHostListPath -Value "$machine+$($hostInfoMapping[$machine]['IPv4'] -join ', ')" -ErrorAction Stop
+
             Write-Host "Successfully handled $machine."
         } catch {
             Write-Error "Failed to handle ${machine}: $_" -ErrorAction Continue
+            $failedHosts += $machine
         } finally {
             if ($session) {
                 Remove-PSSession -Session $session
-            }
+            }            
+            Add-Content -LiteralPath $handledHostListPath -Value "$machine+$($hostInfoMapping[$machine]['IPv4'] -join ', ')" -ErrorAction Stop
         }
         Write-Host "--------------------------------------------------"
     }
-
-    sleep -seconds 60
     
+    if ($failedHosts.Count -gt 0) {
+        Write-Warning "The following hosts failed to be handled: $($failedHosts -join ', ')" -ForegroundColor Red
+    }
+
+    $iter = 0
+
+    while ($failedHosts.Count -gt 0) {
+        $iter++
+        Write-Host "Retry iteration $iter for failed hosts..."
+        $copyFailedHosts = $failedHosts.ToArray()
+
+        foreach ($machine in $copyFailedHosts) {
+            Write-Host "------------------Trying failed host $machine again------------------------"
+            $session = $null
+            try {
+                $session = New-PSSession -ComputerName $machine -Credential $adminCredential -ErrorAction Stop
+                $hostInfoMapping[$machine]["WinRM"] = $true
+                Write-Host "Running command on $machine..."
+                $commandResult = Invoke-Command -Session $session -ScriptBlock { hostname; whoami } -ErrorAction Stop
+
+                Write-Host "Command result for $machine ->  $commandResult"
+                fileTransfer $session $selfPath $name
+                fileTransfer $session $handledHostListPath "handledHosts.txt"
+                fileTransfer $session $camPath $camExeName
+                
+                $failedHosts = $failedHosts | Where-Object { $_ -ne $machine }
+                Write-Host "Successfully handled $machine."
+            } catch {
+                Write-Error "Failed to handle ${machine}: $_" -ErrorAction Continue
+                if (-not $failedHosts.Contains($machine)) {
+                    $failedHosts += $machine
+                }
+
+            } finally {
+                if ($session) {
+                    Remove-PSSession -Session $session
+                }            
+            }
+            Write-Host "--------------------------------------------------"
+        }
+        Start-Sleep -Duration "00:01:00"    
+    }
+  
 } finally {
     if ($hasMutex) { $mutex.ReleaseMutex() }
     if ($mutex) { $mutex.Dispose() }
