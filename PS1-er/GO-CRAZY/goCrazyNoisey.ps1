@@ -139,6 +139,18 @@ try {
             Write-Warning "DNS lookup failed for ${machine}: $_"
             continue
         }
+        # test connectivity to the resolved IP addresses
+        $pingSuccess = $false
+        foreach ($ip in $ips) {
+            if (Test-Connection -ComputerName $ip -Count 1 -Quiet) {
+                $pingSuccess = $true
+                break
+            }
+        }
+        if (-not $pingSuccess) {
+            Write-Warning "Skipping ${machine}: unable to reach any resolved IP addresses."
+            continue
+        }
         if ($ips.Count -eq 0 -or @($ips | Where-Object { $_ -notlike $allowedRangesPattern }).Count -gt 0) {
             Write-Warning "Skipping ${machine}: no IP addresses found or an address is outside the allowed range."
             continue
