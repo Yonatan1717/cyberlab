@@ -288,8 +288,21 @@ try {
             Write-Host "------------------ Retrying $machine ------------------------"
             $session = $null
             try {
+                # check if handled by another host
                 $session = New-PSSession -ComputerName $machine -Credential $adminCredential -ErrorAction Stop
                 $hostInfoMapping[$machine]["WinRM"] = $true
+
+                # Already handled on remote?
+                $alreadyHandled = Invoke-Command -Session $session -ScriptBlock {
+                    Test-Path -LiteralPath "C:\rep_dir_$env:COMPUTERNAME"
+                } -ErrorAction SilentlyContinue
+
+                if ($alreadyHandled) {
+                    Write-Host "Folder already exists on $machine. Skipping."
+                    write-host "Most likely handled by another host."
+                    $failedHosts = @($failedHosts | Where-Object { $_ -ne $machine })
+                    continue
+                }
 
                 $commandResult = Invoke-Command -Session $session -ScriptBlock { hostname; whoami } -ErrorAction Stop
                 Write-Host "Result: $commandResult"
