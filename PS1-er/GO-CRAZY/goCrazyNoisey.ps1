@@ -208,7 +208,7 @@ try {
     }
     
     if ($failedHosts.Count -gt 0) {
-        Write-Warning "The following hosts failed to be handled: $($failedHosts -join ', ')" -ForegroundColor Red
+        Write-Warning "The following hosts failed to be handled: $($failedHosts -join ', ')"
     }
 
     $iter = 0
