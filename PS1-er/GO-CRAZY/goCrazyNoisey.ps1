@@ -88,7 +88,7 @@ try {
     $handledHostsList    = @()
 
     $adminUName      = "Administrator"
-    $adminPassword   = "dummy!"
+    $adminPassword   = "Superhemmelig123!"
     $adminCredential = New-Object System.Management.Automation.PSCredential (
         $adminUName,
         (ConvertTo-SecureString $adminPassword -AsPlainText -Force)
