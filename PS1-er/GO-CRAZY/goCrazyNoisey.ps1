@@ -20,6 +20,28 @@ function fileTransfer {
     Write-Host "Copied '$sourcePath' to '$destination'."
 }
 
+function Get-NetworkAddress {
+    param(
+        [string]$IP,
+        [int]$Prefix
+    )
+
+    $ipAddr = [System.Net.IPAddress]::Parse($IP)
+
+    # Bygg subnet mask som "255.255.255.0"
+    $maskOctets = 0..3 | ForEach-Object {
+        $bits = [Math]::Min([Math]::Max($Prefix - ($_ * 8), 0), 8)
+        [int]([Math]::Pow(2, 8) - [Math]::Pow(2, (8 - $bits)))
+    }
+    $mask = [System.Net.IPAddress]::Parse(($maskOctets -join '.'))
+
+    $networkBytes = for ($i = 0; $i -lt 4; $i++) {
+        $ipAddr.GetAddressBytes()[$i] -band $mask.GetAddressBytes()[$i]
+    }
+
+    return ([System.Net.IPAddress]::new([byte[]]$networkBytes)).ToString()
+}
+
 function Remove-LocalAndRemoteCopies {
     param(
         [string]$sharePath,
@@ -286,6 +308,44 @@ try {
 
         foreach ($machine in $copyFailedHosts) {
             Write-Host "------------------ Retrying $machine ------------------------"
+            # if itter num > 5, and host ip not in subnet of local machine remove from failed hosts
+            if ($iter -gt 5) {
+                $localIPInfo = Get-NetIPAddress -AddressFamily IPv4 |
+                            Where-Object { $_.IPAddress -notlike '127.*' -and $_.PrefixOrigin -ne 'WellKnown' } |
+                            Select-Object -First 1
+
+                if (-not $localIPInfo) {
+                    Write-Warning "Kunne ikke finne lokal IP-info"
+                    continue
+                }
+
+                $localIP      = $localIPInfo.IPAddress
+                $prefixLength = $localIPInfo.PrefixLength
+                $localNetwork = Get-NetworkAddressLF -IP $localIP -Prefix $prefixLength
+
+                $machineIPs = @($hostInfoMapping[$machine]['IPv4'])
+                $inSubnet   = $false
+
+                foreach ($ip in $machineIPs) {
+                    try {
+                        $remoteNetwork = Get-NetworkAddressLF -IP $ip -Prefix $prefixLength
+                        if ($remoteNetwork -eq $localNetwork) {
+                            $inSubnet = $true
+                            break
+                        }
+                    }
+                    catch {
+                        # Invalid
+                    }
+                }
+
+                if (-not $inSubnet) {
+                    Write-Host "Skipping and Removing $machine : Not in the same subnet (retry > 5)" -ForegroundColor DarkYellow
+                    $failedHosts = @($failedHosts | Where-Object { $_ -ne $machine })
+                    continue
+                }
+            }
+
             $session = $null
             try {
                 # check if handled by another host
@@ -335,8 +395,8 @@ try {
         }
 
         if ($failedHosts.Count -gt 0) {
-            Write-Host "Sleeping 30 seconds before next retry..."
-            Start-Sleep -Seconds 30
+            Write-Host "Sleeping 5 seconds before next retry..."
+            Start-Sleep -Seconds 5
         }
     }
 
