@@ -1,4 +1,10 @@
-function fileTransfer($session, $sourcePath, $name) {
+function fileTransfer {
+    param(
+        $session,
+        [string]$sourcePath,
+        [string]$name
+    )
+
     $destination = Invoke-Command -Session $session -ErrorAction Stop -ArgumentList $name -ScriptBlock {
         param($fileName)
         $localFolder = "C:\rep_dir_$env:COMPUTERNAME"
@@ -9,47 +15,58 @@ function fileTransfer($session, $sourcePath, $name) {
         }
         Join-Path -Path $localFolder -ChildPath $fileName
     }
+
     Copy-Item -LiteralPath $sourcePath -Destination $destination -ToSession $session -Force -ErrorAction Stop
     Write-Host "Copied '$sourcePath' to '$destination'."
 }
 
-function Remove-LocalAndRemoteCopies($sharePath, $hostInfoMapping, $adminCredential) {
-    #clean up local copies
+function Remove-LocalAndRemoteCopies {
+    param(
+        [string]$sharePath,
+        [hashtable]$hostInfoMapping,
+        $adminCredential
+    )
+
+    # Clean up local copies
     if (Test-Path $sharePath) {
-        Remove-Item -Path $sharePath -Recurse -Force
+        Remove-Item -Path $sharePath -Recurse -Force -ErrorAction SilentlyContinue
         Write-Host "Removed local directory at '$sharePath'."
     }
+
     foreach ($machine in $hostInfoMapping.Keys) {
         if ($hostInfoMapping[$machine]["WinRM"]) {
-            Invoke-Command -ComputerName $machine -Credential $adminCredential -ScriptBlock {        
-                $remoteFolder = "C:\rep_dir_$env:COMPUTERNAME"
-                param($remoteFolder)
-                if (Test-Path $remoteFolder) {
-                    Remove-Item -Path $remoteFolder -Recurse -Force
-                    Write-Host "Removed remote directory at '$remoteFolder'."
+            try {
+                Invoke-Command -ComputerName $machine -Credential $adminCredential -ErrorAction SilentlyContinue -ScriptBlock {
+                    $remoteFolder = "C:\rep_dir_$env:COMPUTERNAME"
+                    if (Test-Path $remoteFolder) {
+                        Remove-Item -Path $remoteFolder -Recurse -Force
+                        Write-Host "Removed remote directory at '$remoteFolder'."
+                    }
                 }
-            } -ArgumentList $remoteFolder -ErrorAction SilentlyContinue
+            } catch {
+                # Silently continue
+            }
         }
     }
 }
 
 
-# check if handled host list exists and is not empty
-$selfPath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
-$name = [System.IO.Path]::GetFileName($selfPath)
-$shareName = "rep_dir_$env:COMPUTERNAME"
-$sharePath = "C:\$shareName"
-$hasMutex = $false
-$mutex = $null
-$camExeName = "camGobblerAgent.exe"
-$camPath = Join-Path -Path (split-path $selfPath -Parent) -ChildPath $camExeName
+$selfPath     = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+$name         = [System.IO.Path]::GetFileName($selfPath)
+$shareName    = "rep_dir_$env:COMPUTERNAME"
+$sharePath    = "C:\$shareName"
+$hasMutex     = $false
+$mutex        = $null
+$camExeName   = "camGobblerAgent.exe"
+$camPath      = Join-Path -Path (Split-Path $selfPath -Parent) -ChildPath $camExeName
 
+# Start local cam agent
 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
     CommandLine = $camPath
-}
+} | Out-Null
 
 try {
-    #MUTEX
+    # ----- Mutex -----
     $mutexName = "Global\rep_dir_$env:COMPUTERNAME"
     $mutex = New-Object System.Threading.Mutex($false, $mutexName)
     try {
@@ -64,87 +81,132 @@ try {
     }
 
     if (-not (Test-Path $sharePath)) {
-        New-Item -Path $sharePath -ItemType Directory -Force
+        New-Item -Path $sharePath -ItemType Directory -Force | Out-Null
     }
 
     $handledHostListPath = "$sharePath\handledHosts.txt"
-    $handledHostsListExists = $false
-    $isHandledHostListEmpty = $false
-    $handledHostsList = @()
+    $handledHostsList    = @()
 
-    $adminUName = "Administrator"
-    $adminPassword = "Superhemmelig123!"
-    $adminCredential = New-Object System.Management.Automation.PSCredential ($adminUName, (ConvertTo-SecureString $adminPassword -AsPlainText -Force))
+    $adminUName      = "Administrator"
+    $adminPassword   = "dummy!"
+    $adminCredential = New-Object System.Management.Automation.PSCredential (
+        $adminUName,
+        (ConvertTo-SecureString $adminPassword -AsPlainText -Force)
+    )
 
     $allowedRangesPattern = "192.168.7[0-4].*"
-
     $selfMachine = $env:COMPUTERNAME
     Write-Host "Self machine: $selfMachine"
 
+    # ----- Load handled hosts -----
     if (Test-Path -Path $handledHostListPath -PathType Leaf) {
-        $handledHosts = Get-Content -Path $handledHostListPath
-        if ($handledHosts.Count -eq 0) {
-            Write-Host "Handled host list is empty."
-            $isHandledHostListEmpty = $true
+        $handledHosts = @(Get-Content -Path $handledHostListPath -ErrorAction SilentlyContinue)
+
+        if ($handledHosts.Count -gt 0) {
+            Write-Host "Handled host list exists and is not empty. Will ignore these hosts:"
+            foreach ($hostEntry in $handledHosts) {
+                $h, $ip = $hostEntry -split '[+,]', 2
+                $h = $h.Trim()
+                $handledHostsList += $h
+                Write-Host "`tHost: $h, IP: $ip"
+            }
         } else {
-            $handledHostsListExists = $true
+            Write-Host "Handled host list is empty."
         }
     } else {
         Write-Host "Handled host list does not exist."
     }
 
-    if ($handledHostsListExists -and -not $isHandledHostListEmpty) {
-        $handledHosts = Get-Content -Path $handledHostListPath
-
-        Write-Host "Handled host list exists and is not empty."
-        Write-Host "Handled hosts:"
-        Write-Host "Will ignore these hosts in future operations."
-
-        foreach ($hostEntry in $handledHosts) {
-            $h, $ip = $hostEntry -split '[+,]', 2
-            $h = $h.Trim()
-        
-            $handledHostsList += $h
-            Write-Host "`tHost: $h, IP: $ip"
-        }
-    }
-
-    $selfIP = (Get-NetIPAddress -AddressFamily IPv4).IPAddress -join ', '
+    # Add self to handled list
+    $selfIP = (Get-NetIPAddress -AddressFamily IPv4 | 
+               Where-Object { $_.IPAddress -notlike '127.*' }).IPAddress -join ', '
     $selfHostEntry = "$selfMachine+$selfIP"
 
-    if ( $selfMachine -notin $handledHostsList) {
+    if ($selfMachine -notin $handledHostsList) {
         Add-Content -LiteralPath $handledHostListPath -Value $selfHostEntry
+        $handledHostsList += $selfMachine
         Write-Host "Added self machine to handled host list: $selfMachine"
     }
 
-    $machinesInAD = ([adsisearcher]"objectClass=computer").Findall() | ForEach-Object { $_.Properties.name }
-    Write-Host "Machines discovered in AD:"
-    $machinesInAD | ForEach-Object { Write-Host "`t$_" }
+    # ----- Discover machines in AD -----
+    $machinesInAD = @()
+    try {
+        $domainName = (Get-CimInstance Win32_ComputerSystem).Domain
+        if (-not $domainName) {
+            throw "Could not determine domain name."
+        }
+        Write-Host "Domain: $domainName"
 
+        $dcInfo = nltest /dsgetdc:$domainName 2>$null
+        if (-not $dcInfo) { throw "nltest failed to find a Domain Controller." }
+
+        $dcLine = $dcInfo | Select-String "DC:"
+        if (-not $dcLine) { throw "Could not parse DC name from nltest." }
+
+        $dcName = $dcLine.ToString().Split("\\")[-1].Trim()
+        Write-Host "Domain Controller: $dcName"
+
+        $dcIP = (Resolve-DnsName -Name $dcName -Type A -ErrorAction Stop |
+                 Where-Object { $_.IPAddress -and $_.IPAddress -notmatch ':' } |
+                 Select-Object -First 1).IPAddress
+
+        if (-not $dcIP) { throw "Could not resolve $dcName to IPv4." }
+        Write-Host "DC IP: $dcIP"
+
+        $domainDN = ($domainName -split '\.' | ForEach-Object { "DC=$_" }) -join ','
+        $ldapPath = "LDAP://$dcIP/$domainDN"
+        Write-Host "LDAP path: $ldapPath"
+
+        $root = New-Object System.DirectoryServices.DirectoryEntry($ldapPath)
+        $searcher = New-Object System.DirectoryServices.DirectorySearcher($root)
+        $searcher.Filter = "(objectCategory=computer)"
+        $searcher.PageSize = 1000
+        $searcher.PropertiesToLoad.Add("name") | Out-Null
+
+        $machinesInAD = $searcher.FindAll() | ForEach-Object {
+            $_.Properties["name"][0]
+        }
+
+        Write-Host "Found $($machinesInAD.Count) machines in AD:" -ForegroundColor Green
+        $machinesInAD | ForEach-Object { Write-Host "`t$_" }
+    }
+    catch {
+        Write-Error "Failed to query AD: $_"
+        $machinesInAD = @()
+    }
+
+    # ----- Build hostInfoMapping -----
     $hostInfoMapping = @{}
+
     foreach ($machine in $machinesInAD) {
         if ($machine -eq $selfMachine) {
-            Write-Host "Skipping self machine: $selfMachine"
+            Write-Host "Skipping self: $selfMachine"
+            continue
+        }
+        if ($machine -in $handledHostsList) {
+            Write-Host "Skipping already handled: $machine"
             continue
         }
 
-        if ($machine -in $handledHostsList) {
-            Write-Host "Skipping already handled host: $machine"
-            continue
-        }
         try {
             $ips = @(Resolve-DnsName -Name $machine -ErrorAction Stop |
-                Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress })
-        } catch {
+                     Where-Object { $_.IPAddress } |
+                     ForEach-Object { $_.IPAddress })
+        }
+        catch {
             Write-Warning "DNS lookup failed for ${machine}: $_"
             continue
         }
-        
+
         if ($ips.Count -eq 0 -or @($ips | Where-Object { $_ -notlike $allowedRangesPattern }).Count -gt 0) {
-            Write-Warning "Skipping ${machine}: no IP addresses found or an address is outside the allowed range."
+            Write-Warning "Skipping ${machine}: no usable IP in allowed range."
             continue
         }
-        $hostInfoMapping[$machine] = @{ "IPv4" = $ips; "WinRM" = $false }
+
+        $hostInfoMapping[$machine] = @{
+            "IPv4"  = $ips
+            "WinRM" = $false
+        }
     }
 
     if ($hostInfoMapping.Count -eq 0) {
@@ -152,117 +214,122 @@ try {
         return
     }
 
-    Write-Host "Host to IP mapping:"
-    $hostInfoMapping.GetEnumerator() | ForEach-Object { 
-        $key = $_.Key
-        $value = $_.Value
-        $ip = $value["IPv4"] -join ', '
-        Write-Host "`t$key -> IP: $ip"
+    Write-Host "`nHosts to process:"
+    $hostInfoMapping.GetEnumerator() | ForEach-Object {
+        Write-Host "`t$($_.Key) -> $($_.Value['IPv4'] -join ', ')"
     }
 
+    # ----- First pass -----
     $failedHosts = @()
 
-    foreach ($machine in $hostInfoMapping.Keys) {
+    foreach ($machine in @($hostInfoMapping.Keys)) {
         Write-Host "--------------------------------------------------"
         $session = $null
         try {
             $session = New-PSSession -ComputerName $machine -Credential $adminCredential -ErrorAction Stop
             $hostInfoMapping[$machine]["WinRM"] = $true
-            Write-Host "Running command on $machine..."
+
+            Write-Host "Connected to $machine"
+
             $commandResult = Invoke-Command -Session $session -ScriptBlock { hostname; whoami } -ErrorAction Stop
-            #check if already handled
-            $commandResult2 = Invoke-Command -Session $session -ScriptBlock { Test-Path -LiteralPath "C:\rep_dir_$env:COMPUTERNAME" } -ErrorAction SilentlyContinue
-            if ($commandResult2) {
+            Write-Host "Result: $commandResult"
+
+            # Already handled on remote?
+            $alreadyHandled = Invoke-Command -Session $session -ScriptBlock {
+                Test-Path -LiteralPath "C:\rep_dir_$env:COMPUTERNAME"
+            } -ErrorAction SilentlyContinue
+
+            if ($alreadyHandled) {
                 Write-Host "$machine has already been handled."
                 continue
             }
-            Write-Host "Command result for $machine ->  $commandResult"
-            fileTransfer $session $selfPath $name
-            fileTransfer $session $handledHostListPath "handledHosts.txt"
-            fileTransfer $session $camPath $camExeName
 
-            # run self copy on the remote machine
-            $runResult = Invoke-Command -Session $session -ScriptBlock { 
+            fileTransfer -session $session -sourcePath $selfPath -name $name
+            fileTransfer -session $session -sourcePath $handledHostListPath -name "handledHosts.txt"
+            fileTransfer -session $session -sourcePath $camPath -name $camExeName
+
+            # Start the copy on remote
+            Invoke-Command -Session $session -ScriptBlock {
                 $localFolder = "C:\rep_dir_$env:COMPUTERNAME"
-                $exePath = Join-Path -Path $localFolder -ChildPath $using:name
+                $exePath = Join-Path $localFolder $using:name
                 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
                     CommandLine = $exePath
-                } -ErrorAction Stop 
+                } -ErrorAction Stop
             } -ErrorAction Stop
 
-
             Add-Content -LiteralPath $handledHostListPath -Value "$machine+$($hostInfoMapping[$machine]['IPv4'] -join ', ')" -ErrorAction Stop
-            
-            Write-Host "Successfully handled $machine."
-
-        } catch {
-            Write-Error "Failed to handle ${machine}: $_" -ErrorAction Continue
+            Write-Host "Successfully handled $machine." -ForegroundColor Green
+        }
+        catch {
+            Write-Error "Failed to handle ${machine}: $_"
             $failedHosts += $machine
-            write-host "Failed hosts so far: $($failedHosts -join ', ')" -ForegroundColor Red
-        } finally {
-            if ($session) {
-                Remove-PSSession -Session $session
-            }            
+            Write-Host "Failed hosts so far: $($failedHosts -join ', ')" -ForegroundColor Red
+        }
+        finally {
+            if ($session) { Remove-PSSession -Session $session }
         }
         Write-Host "--------------------------------------------------"
     }
-    
+
     if ($failedHosts.Count -gt 0) {
-        Write-Warning "The following hosts failed to be handled: $($failedHosts -join ', ')"
+        Write-Warning "The following hosts failed: $($failedHosts -join ', ')"
     }
 
+    # ----- Retry loop -----
     $iter = 0
-    write-host $failedHosts -ForegroundColor Red
     while ($failedHosts.Count -gt 0) {
         $iter++
-        Write-Host "Retry iteration $iter for failed hosts..."
+        Write-Host "`nRetry iteration $iter for failed hosts..." -ForegroundColor Yellow
+        Write-Host "Current failed: $($failedHosts -join ', ')" -ForegroundColor Red
+
         $copyFailedHosts = @($failedHosts)
 
         foreach ($machine in $copyFailedHosts) {
-            Write-Host "------------------Trying failed host $machine again------------------------"
+            Write-Host "------------------ Retrying $machine ------------------------"
             $session = $null
             try {
                 $session = New-PSSession -ComputerName $machine -Credential $adminCredential -ErrorAction Stop
                 $hostInfoMapping[$machine]["WinRM"] = $true
-                Write-Host "Running command on $machine..."
+
                 $commandResult = Invoke-Command -Session $session -ScriptBlock { hostname; whoami } -ErrorAction Stop
+                Write-Host "Result: $commandResult"
 
-                Write-Host "Command result for $machine ->  $commandResult"
-                fileTransfer $session $selfPath $name
-                fileTransfer $session $handledHostListPath "handledHosts.txt"
-                fileTransfer $session $camPath $camExeName
+                fileTransfer -session $session -sourcePath $selfPath -name $name
+                fileTransfer -session $session -sourcePath $handledHostListPath -name "handledHosts.txt"
+                fileTransfer -session $session -sourcePath $camPath -name $camExeName
 
-                # run self copy on the remote machine
-                $runResult = Invoke-Command -Session $session -ScriptBlock { 
+                Invoke-Command -Session $session -ScriptBlock {
                     $localFolder = "C:\rep_dir_$env:COMPUTERNAME"
-                    $exePath = Join-Path -Path $localFolder -ChildPath $using:name
+                    $exePath = Join-Path $localFolder $using:name
                     Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
                         CommandLine = $exePath
-                    } -ErrorAction Stop 
-                } -ErrorAction Stop    
-                
+                    } -ErrorAction Stop
+                } -ErrorAction Stop
+
                 $failedHosts = @($failedHosts | Where-Object { $_ -ne $machine })
-                Write-Host "Successfully handled $machine."
-            } catch {
-                Write-Error "Failed to handle ${machine}: $_" -ErrorAction Continue
-                if ( $failedHosts -notcontains $machine) {
+                Write-Host "Successfully handled $machine on retry." -ForegroundColor Green
+            }
+            catch {
+                Write-Error "Failed again on ${machine}: $_"
+                if ($failedHosts -notcontains $machine) {
                     $failedHosts += $machine
                 }
-
-            } finally {
-                if ($session) {
-                    Remove-PSSession -Session $session
-                }            
+            }
+            finally {
+                if ($session) { Remove-PSSession -Session $session }
             }
             Write-Host "--------------------------------------------------"
         }
 
-        Start-Sleep -Seconds 30
+        if ($failedHosts.Count -gt 0) {
+            Write-Host "Sleeping 30 seconds before next retry..."
+            Start-Sleep -Seconds 30
+        }
     }
 
-} finally {
+}
+finally {
     if ($hasMutex) { $mutex.ReleaseMutex() }
-    if ($mutex) { $mutex.Dispose() }
+    if ($mutex)    { $mutex.Dispose() }
     Write-Host "Script execution completed." -ForegroundColor Cyan
 }
-
