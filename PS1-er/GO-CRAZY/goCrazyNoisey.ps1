@@ -208,7 +208,7 @@ try {
     }
 
     $iter = 0
-
+    write-host $failedHosts -ForegroundColor Red
     while ($failedHosts.Count -gt 0) {
         $iter++
         Write-Host "Retry iteration $iter for failed hosts..."
