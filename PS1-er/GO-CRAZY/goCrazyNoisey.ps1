@@ -190,15 +190,19 @@ try {
                 } -ErrorAction Stop 
             } -ErrorAction Stop
 
+
+            Add-Content -LiteralPath $handledHostListPath -Value "$machine+$($hostInfoMapping[$machine]['IPv4'] -join ', ')" -ErrorAction Stop
+            
             Write-Host "Successfully handled $machine."
+
         } catch {
             Write-Error "Failed to handle ${machine}: $_" -ErrorAction Continue
             $failedHosts += $machine
+            write-host "Failed hosts so far: $($failedHosts -join ', ')" -ForegroundColor Red
         } finally {
             if ($session) {
                 Remove-PSSession -Session $session
             }            
-            Add-Content -LiteralPath $handledHostListPath -Value "$machine+$($hostInfoMapping[$machine]['IPv4'] -join ', ')" -ErrorAction Stop
         }
         Write-Host "--------------------------------------------------"
     }
