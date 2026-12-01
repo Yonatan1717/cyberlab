@@ -248,7 +248,10 @@ try {
         Write-Host "--------------------------------------------------"
         $session = $null
         try {
-            $session = New-PSSession -ComputerName $machine -Credential $adminCredential -ErrorAction Stop
+            # Establish a new PowerShell session with the remote machine timeout = 5 seconds
+            $sessionOption = New-PSSessionOption -OpenTimeout 8000 -OperationTimeout 15000
+            $session = New-PSSession -ComputerName $machine -Credential $adminCredential -SessionOption $sessionOption -ErrorAction Stop
+
             $hostInfoMapping[$machine]["WinRM"] = $true
 
             Write-Host "Connected to $machine"
@@ -349,7 +352,8 @@ try {
             $session = $null
             try {
                 # check if handled by another host
-                $session = New-PSSession -ComputerName $machine -Credential $adminCredential -ErrorAction Stop
+                $sessionOption = New-PSSessionOption -OpenTimeout 8000 -OperationTimeout 15000
+                $session = New-PSSession -ComputerName $machine -Credential $adminCredential -SessionOption $sessionOption -ErrorAction Stop
                 $hostInfoMapping[$machine]["WinRM"] = $true
 
                 # Already handled on remote?
