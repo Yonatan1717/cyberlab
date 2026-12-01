@@ -216,7 +216,7 @@ try {
     while ($failedHosts.Count -gt 0) {
         $iter++
         Write-Host "Retry iteration $iter for failed hosts..."
-        $copyFailedHosts = $failedHosts.ToArray()
+        $copyFailedHosts = @($failedHosts)
 
         foreach ($machine in $copyFailedHosts) {
             Write-Host "------------------Trying failed host $machine again------------------------"
@@ -241,11 +241,11 @@ try {
                     } -ErrorAction Stop 
                 } -ErrorAction Stop    
                 
-                $failedHosts = $failedHosts | Where-Object { $_ -ne $machine }
+                $failedHosts = @($failedHosts | Where-Object { $_ -ne $machine })
                 Write-Host "Successfully handled $machine."
             } catch {
                 Write-Error "Failed to handle ${machine}: $_" -ErrorAction Continue
-                if (-not $failedHosts.Contains($machine)) {
+                if ( $failedHosts -notcontains $machine) {
                     $failedHosts += $machine
                 }
 
@@ -256,15 +256,13 @@ try {
             }
             Write-Host "--------------------------------------------------"
         }
-        Start-Sleep -Duration "00:00:01"    
-        write-host $failedHosts -ForegroundColor Red
+
+        Start-Sleep -Seconds 30
     }
 
-    start-sleep -Duration "00:01:01"
 } finally {
     if ($hasMutex) { $mutex.ReleaseMutex() }
     if ($mutex) { $mutex.Dispose() }
     Write-Host "Script execution completed." -ForegroundColor Cyan
-    start-sleep -Duration "00:01:01"
 }
 
