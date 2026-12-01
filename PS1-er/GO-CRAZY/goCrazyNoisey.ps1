@@ -253,6 +253,7 @@ try {
             Write-Host "--------------------------------------------------"
         }
         Start-Sleep -Duration "00:00:01"    
+        write-host $failedHosts -ForegroundColor Red
     }
 
     start-sleep -Duration "00:01:01"
