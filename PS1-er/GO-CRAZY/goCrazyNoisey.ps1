@@ -20,7 +20,7 @@ function fileTransfer {
     Write-Host "Copied '$sourcePath' to '$destination'."
 }
 
-function Get-NetworkAddress {
+function Get-NetworkAddressLF {
     param(
         [string]$IP,
         [int]$Prefix
