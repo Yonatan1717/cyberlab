@@ -254,7 +254,8 @@ try {
         }
         Start-Sleep -Duration "00:00:01"    
     }
-  
+
+    start-sleep -Duration "00:01:01"
 } finally {
     if ($hasMutex) { $mutex.ReleaseMutex() }
     if ($mutex) { $mutex.Dispose() }
