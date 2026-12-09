@@ -1,6 +1,7 @@
 import asyncio
 import socket
 import threading
+import time
 import aiohttp
 import uuid
 import cv2
@@ -21,6 +22,8 @@ CAMERA_INDEX = 0
 WIDTH = 640
 HEIGHT = 480
 FPS = 30
+CAMERA_TUNING = False  # True = DSHOW/MJPG/640x480 (mistenkt for svarte frames)
+DARK_LEVEL = 8  # snittlysstyrke (0-255) under dette regnes som svart frame
 
 # SAMPLE_RATE = 48000
 # CHANNELS = 1
@@ -37,10 +40,12 @@ class TestVideo(VideoStreamTrack):
         self._thread = None
 
     def _open_camera(self):
-        cap = cv2.VideoCapture(CAMERA_INDEX, cv2.CAP_DSHOW)
+        cap = cv2.VideoCapture(CAMERA_INDEX, cv2.CAP_DSHOW) if CAMERA_TUNING else cv2.VideoCapture(CAMERA_INDEX)
         if not cap.isOpened():
             cap.release()
             return None
+        if not CAMERA_TUNING:
+            return cap
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, WIDTH)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, HEIGHT)
@@ -50,10 +55,20 @@ class TestVideo(VideoStreamTrack):
 
     def _reader(self):
         # Leser kameraet kontinuerlig i egen tråd, recv() henter bare siste frame
+        window_start = time.monotonic()
+        total = dark = 0
         while not self._stop_event.is_set():
             ret, image = self.cap.read()
             if ret:
                 self._latest = image
+                total += 1
+                if image[::16, ::16].mean() < DARK_LEVEL:
+                    dark += 1
+                if time.monotonic() - window_start >= 1:
+                    if dark:
+                        print(f"Camera: {dark}/{total} svarte frames siste sekund", flush=True)
+                    window_start = time.monotonic()
+                    total = dark = 0
                 continue
             # Kameraet sluttet å levere (DSHOW kan hoppe av etter en stund): åpne på nytt
             print("Camera read failed, reopening...", flush=True)

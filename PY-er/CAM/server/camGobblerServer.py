@@ -17,7 +17,7 @@ HOST = '0.0.0.0'
 PORT = 6060
 WINDOW = 'WebRTC local test - Q to quit'
 
-STATUS_FORMAT = "HOST: {}\n\tFPS: {:.2f}\n\tSrcIP: {}"
+STATUS_FORMAT = "HOST: {}\n\tFPS: {:.2f}\n\tSrcIP: {}\n\tBlack frames (last s): {}"
 
 
 async def main():
@@ -64,6 +64,7 @@ async def main():
                 if client_ip not in peers:
                     break
                 peers[client_ip]['latest'] = image
+                peers[client_ip]['dark_count'] += int(image[::16, ::16].mean() < 8)
                 peers[client_ip]['last_frame_time'] = time.monotonic()
                 peers[client_ip]['count'] += 1
         except MediaStreamError:
@@ -112,7 +113,7 @@ async def main():
             print(f'Host {host_id} already exists, only one connection per host is allowed.')
             return web.Response(status=400, text=f'Host {host_id} already exists')
         
-        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, 'last_frame_time': time.monotonic(), "src_ip": params['src_ip']}  # , 'audio_queue': asyncio.Queue(), 'muted': False
+        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, 'dark_count': 0, 'last_frame_time': time.monotonic(), "src_ip": params['src_ip']}  # , 'audio_queue': asyncio.Queue(), 'muted': False
 
         @pc.on('track')
         def on_track(track):
@@ -205,7 +206,8 @@ async def main():
         for host_id, v_dict in peers.items():
             fps = v_dict.get('shown_fps', 0.0)
             src_ip = v_dict.get('src_ip', 'N/A')
-            print(STATUS_FORMAT.format(host_id, fps, src_ip), flush=True)
+            print(STATUS_FORMAT.format(host_id, fps, src_ip, v_dict['dark_count']), flush=True)
+            v_dict['dark_count'] = 0
 
     async def print_status_loop():
         while True:
