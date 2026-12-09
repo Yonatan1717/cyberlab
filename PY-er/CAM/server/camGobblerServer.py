@@ -64,6 +64,7 @@ async def main():
                 if client_ip not in peers:
                     break
                 peers[client_ip]['latest'] = image
+                peers[client_ip]['last_frame_time'] = time.monotonic()
                 peers[client_ip]['count'] += 1
         except MediaStreamError:
             pass
@@ -111,7 +112,7 @@ async def main():
             print(f'Host {host_id} already exists, only one connection per host is allowed.')
             return web.Response(status=400, text=f'Host {host_id} already exists')
         
-        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, "src_ip": params['src_ip']}  # , 'audio_queue': asyncio.Queue(), 'muted': False
+        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, 'last_frame_time': time.monotonic(), "src_ip": params['src_ip']}  # , 'audio_queue': asyncio.Queue(), 'muted': False
 
         @pc.on('track')
         def on_track(track):
@@ -160,17 +161,23 @@ async def main():
             cv2.imshow(host_id, waiting)
             print(f'Listening on {HOST}:{PORT}. Start sender in another terminal.', flush=True)
             last_drawn = -1
+            last_draw_time = 0.0
             while True:
                 now = time.monotonic()
                 if now - peers[host_id]['sample_time'] >= 1:
                     peers[host_id]['shown_fps'] = (peers[host_id]['count'] - peers[host_id]['sample_count']) / (now - peers[host_id]['sample_time'])
                     peers[host_id]['sample_time'], peers[host_id]['sample_count'] = now, peers[host_id]['count']
-                # Tegn bare når det er kommet en ny frame
-                if peers[host_id]['latest'] is not None and peers[host_id]['count'] != last_drawn:
+                # Tegn ved ny frame, og ellers minst hvert 0.5 s slik at vinduet holdes oppdatert
+                if peers[host_id]['latest'] is not None and (peers[host_id]['count'] != last_drawn or now - last_draw_time >= 0.5):
                     last_drawn = peers[host_id]['count']
+                    last_draw_time = now
                     image = peers[host_id]['latest'].copy()
                     cv2.putText(image, f'RX FPS: {peers[host_id]["shown_fps"]:.1f}', (20, 450),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                    stale = now - peers[host_id]['last_frame_time']
+                    if stale > 1:
+                        cv2.putText(image, f'NO SIGNAL ({stale:.0f}s)', (20, 60),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
                     # if peers[host_id]['muted']:
                     #     cv2.putText(image, 'MUTED', (20, 420),
                     #                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)

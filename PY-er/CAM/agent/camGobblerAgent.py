@@ -52,10 +52,18 @@ class TestVideo(VideoStreamTrack):
         # Leser kameraet kontinuerlig i egen tråd, recv() henter bare siste frame
         while not self._stop_event.is_set():
             ret, image = self.cap.read()
-            if not ret:
-                self._error = RuntimeError("Failed to read frame from camera")
-                return
-            self._latest = image
+            if ret:
+                self._latest = image
+                continue
+            # Kameraet sluttet å levere (DSHOW kan hoppe av etter en stund): åpne på nytt
+            print("Camera read failed, reopening...", flush=True)
+            self.cap.release()
+            while not self._stop_event.is_set():
+                cap = self._open_camera()
+                if cap is not None:
+                    self.cap = cap
+                    break
+                self._stop_event.wait(1)
 
     async def start_capture(self):
         while True:
