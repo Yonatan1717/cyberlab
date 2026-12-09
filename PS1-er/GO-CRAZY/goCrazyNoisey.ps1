@@ -90,7 +90,7 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
 try {
     # ----- Mutex -----
     $mutexName = "Global\rep_dir_$env:COMPUTERNAME"
-    $mutex = New-Object System.Threading.Mutex($false, $mutexName)
+    $mutex     = New-Object System.Threading.Mutex($false, $mutexName)
     try {
         $hasMutex = $mutex.WaitOne(0)
     } catch [System.Threading.AbandonedMutexException] {
@@ -155,7 +155,7 @@ try {
     try {
         $domainName = (Get-CimInstance Win32_ComputerSystem).Domain
         if (-not $domainName) {
-            throw "Could not determine domain name."
+            throw "Not know domain name ¯\_(ツ)_/¯"
         }
         Write-Host "Domain: $domainName"
 
