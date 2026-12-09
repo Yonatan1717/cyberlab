@@ -2,10 +2,10 @@
 import asyncio
 import os
 import time
-import sounddevice as sd
+# import sounddevice as sd
 import cv2
 import sys
-from av.audio.resampler import AudioResampler
+# from av.audio.resampler import AudioResampler
 import numpy as np
 from aiohttp import web
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
@@ -33,7 +33,7 @@ async def main():
         v_dict['closing'] = True
 
         try:
-            for key in ('display_task', 'audio_playback_task', 'consume_audio_task', 'consume_video_task'):
+            for key in ('display_task', 'consume_video_task'):  # 'audio_playback_task', 'consume_audio_task'
                 if key in v_dict:
                     v_dict[key].cancel()
                     await asyncio.gather(v_dict[key], return_exceptions=True)
@@ -60,45 +60,47 @@ async def main():
         try:
             while client_ip in peers:
                 frame = await track.recv()
-                peers[client_ip]['latest'] = frame.to_ndarray(format='bgr24')
+                image = await asyncio.to_thread(frame.to_ndarray, format='bgr24')
+                if client_ip not in peers:
+                    break
+                peers[client_ip]['latest'] = image
                 peers[client_ip]['count'] += 1
         except MediaStreamError:
             pass
     
-    async def consume_audio(track, client_ip):
-        # 1. Lag resampleren én gang før løkken (definerer ønsket UTGANGS-format)
-        resampler = AudioResampler(format='s16', layout='mono', rate=48000)
-        try:
-            while client_ip in peers:
-                frame = await track.recv()
-                if client_ip not in peers:
-                    break
-                # 2. Kjør framen gjennom resampleren og hent ut numpy-data (.to_ndarray().T)
-                for resampled in resampler.resample(frame):
-                    pcm = resampled.to_ndarray().T
-                    peers[client_ip]['audio_queue'].put_nowait(pcm)
-        except MediaStreamError:
-            pass
-        
-    async def audio_playback_loop(host_id):
-        stream = sd.OutputStream(samplerate=48000, channels=1, dtype='int16')
-        stream.start()
-        try:
-            while host_id in peers:
-                # 1. Hent ALLTID ut fra køen, selv om den er mutet (hindrer forsinkelse ved unmute)
-                pcm = await peers[host_id]['audio_queue'].get()
-
-                # 2. Sjekk om klienten er mutet før vi sender lyden til høyttaleren
-                if peers[host_id].get('muted', False):
-                    continue
-
-                await asyncio.to_thread(stream.write, pcm)
-        except asyncio.CancelledError:
-            pass
-        finally:
-            stream.stop()
-            stream.close()
-
+#     async def consume_audio(track, client_ip):
+#         # 1. Lag resampleren én gang før løkken (definerer ønsket UTGANGS-format)
+#         resampler = AudioResampler(format='s16', layout='mono', rate=48000)
+#         try:
+#             while client_ip in peers:
+#                 frame = await track.recv()
+#                 if client_ip not in peers:
+#                     break
+#                 # 2. Kjør framen gjennom resampleren og hent ut numpy-data (.to_ndarray().T)
+#                 for resampled in resampler.resample(frame):
+#                     pcm = resampled.to_ndarray().T
+#                     peers[client_ip]['audio_queue'].put_nowait(pcm)
+#         except MediaStreamError:
+#             pass
+#
+#     async def audio_playback_loop(host_id):
+#         stream = sd.OutputStream(samplerate=48000, channels=1, dtype='int16')
+#         stream.start()
+#         try:
+#             while host_id in peers:
+#                 # 1. Hent ALLTID ut fra køen, selv om den er mutet (hindrer forsinkelse ved unmute)
+#                 pcm = await peers[host_id]['audio_queue'].get()
+#
+#                 # 2. Sjekk om klienten er mutet før vi sender lyden til høyttaleren
+#                 if peers[host_id].get('muted', False):
+#                     continue
+#
+#                 await asyncio.to_thread(stream.write, pcm)
+#         except asyncio.CancelledError:
+#             pass
+#         finally:
+#             stream.stop()
+#             stream.close()
 
 
     async def offer(request):
@@ -109,7 +111,7 @@ async def main():
             print(f'Host {host_id} already exists, only one connection per host is allowed.')
             return web.Response(status=400, text=f'Host {host_id} already exists')
         
-        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, "src_ip": params['src_ip'], 'audio_queue': asyncio.Queue(), 'muted': False}
+        peers[host_id] = {'pc': pc, 'shown_fps': 0.0, 'sample_time': time.monotonic(), 'sample_count': 0, 'latest': None, 'count': 0, "src_ip": params['src_ip']}  # , 'audio_queue': asyncio.Queue(), 'muted': False
 
         @pc.on('track')
         def on_track(track):
@@ -119,18 +121,16 @@ async def main():
                 tasks.add(task)
                 task.add_done_callback(tasks.discard)
 
-            elif track.kind == 'audio':
-                task = asyncio.create_task(consume_audio(track, host_id))
-                peers[host_id]['consume_audio_task'] = task
-                tasks.add(task)
-                task.add_done_callback(tasks.discard)
-
-                play_task = asyncio.create_task(audio_playback_loop(host_id))
-                peers[host_id]['audio_playback_task'] = play_task
-                tasks.add(play_task)
-                play_task.add_done_callback(tasks.discard)
-
-
+#             elif track.kind == 'audio':
+#                 task = asyncio.create_task(consume_audio(track, host_id))
+#                 peers[host_id]['consume_audio_task'] = task
+#                 tasks.add(task)
+#                 task.add_done_callback(tasks.discard)
+#
+#                 play_task = asyncio.create_task(audio_playback_loop(host_id))
+#                 peers[host_id]['audio_playback_task'] = play_task
+#                 tasks.add(play_task)
+#                 play_task.add_done_callback(tasks.discard)
 
         @pc.on('connectionstatechange')
         async def state_changed():
@@ -159,31 +159,34 @@ async def main():
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
             cv2.imshow(host_id, waiting)
             print(f'Listening on {HOST}:{PORT}. Start sender in another terminal.', flush=True)
+            last_drawn = -1
             while True:
                 now = time.monotonic()
                 if now - peers[host_id]['sample_time'] >= 1:
                     peers[host_id]['shown_fps'] = (peers[host_id]['count'] - peers[host_id]['sample_count']) / (now - peers[host_id]['sample_time'])
                     peers[host_id]['sample_time'], peers[host_id]['sample_count'] = now, peers[host_id]['count']
-                if peers[host_id]['latest'] is not None:
+                # Tegn bare når det er kommet en ny frame
+                if peers[host_id]['latest'] is not None and peers[host_id]['count'] != last_drawn:
+                    last_drawn = peers[host_id]['count']
                     image = peers[host_id]['latest'].copy()
                     cv2.putText(image, f'RX FPS: {peers[host_id]["shown_fps"]:.1f}', (20, 450),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-                    if peers[host_id]['muted']:
-                        cv2.putText(image, 'MUTED', (20, 420),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-                        cv2.putText(image, 'Press "m" to toggle mute', (20, 390),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+                    # if peers[host_id]['muted']:
+                    #     cv2.putText(image, 'MUTED', (20, 420),
+                    #                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+                    #     cv2.putText(image, 'Press "m" to toggle mute', (20, 390),
+                    #                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
                     cv2.imshow(host_id, image)
                     
                 key = cv2.waitKey(1) & 0xff
                 if key == ord('q'):
                     break
-                elif key == ord('m'):
-                    peers[host_id]['muted'] = not peers[host_id].get('muted', False)
+                # elif key == ord('m'):
+                #     peers[host_id]['muted'] = not peers[host_id].get('muted', False)
 
                 if cv2.getWindowProperty(host_id, cv2.WND_PROP_VISIBLE) < 1:
                     break
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(0.005)
         finally:
             try:
                 cv2.destroyWindow(host_id)
@@ -212,9 +215,9 @@ async def main():
     tasks.add(psl)
     psl.add_done_callback(tasks.discard)
 
-    hb = asyncio.create_task(heartbeat())
-    tasks.add(hb)
-    hb.add_done_callback(tasks.discard)
+    # hb = asyncio.create_task(heartbeat())
+    # tasks.add(hb)
+    # hb.add_done_callback(tasks.discard)
                     
 
     app = web.Application(client_max_size=100_000)
