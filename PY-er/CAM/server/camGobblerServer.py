@@ -58,7 +58,7 @@ async def main():
 
     async def consume(track, client_ip):
         try:
-            while True:
+            while client_ip in peers:
                 frame = await track.recv()
                 peers[client_ip]['latest'] = frame.to_ndarray(format='bgr24')
                 peers[client_ip]['count'] += 1
@@ -69,7 +69,7 @@ async def main():
         # 1. Lag resampleren én gang før løkken (definerer ønsket UTGANGS-format)
         resampler = AudioResampler(format='s16', layout='mono', rate=48000)
         try:
-            while True:
+            while client_ip in peers:
                 frame = await track.recv()
                 if client_ip not in peers:
                     break
