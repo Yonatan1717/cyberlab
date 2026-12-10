@@ -1,6 +1,5 @@
 """Local WebRTC benchmark receiver. Start before camTest_webrtc.py."""
 import asyncio
-import os
 import time
 # import sounddevice as sd
 import cv2
