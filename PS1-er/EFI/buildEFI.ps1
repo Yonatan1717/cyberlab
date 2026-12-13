@@ -2,6 +2,14 @@ param(
     $SourceFile = "boot_hello_text.c"
 )
 
+$ErrorActionPreference = "Stop"
+
+# LLVM's installer doesn't always add itself to PATH
+$llvmBin = "C:\Program Files\LLVM\bin"
+if (-not (Get-Command clang -ErrorAction SilentlyContinue) -and (Test-Path $llvmBin)) {
+    $env:PATH = "$llvmBin;$env:PATH"
+}
+
 clang --target=x86_64-pc-windows-msvc `
     -ffreestanding `
     -fshort-wchar `
