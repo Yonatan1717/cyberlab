@@ -96,12 +96,14 @@ struct EFI_GRAPHICS_OUTPUT_PROTOCOL {
     EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE *Mode;
 };
 
-/* --- Boot Services, only far enough to reach LocateProtocol (service #38) --- */
+/* --- Boot Services, only far enough to reach Stall (#29) and LocateProtocol (#38) --- */
 
 typedef struct EFI_BOOT_SERVICES EFI_BOOT_SERVICES;
 struct EFI_BOOT_SERVICES {
     EFI_TABLE_HEADER Hdr;
-    void *_pad[37]; /* RaiseTPL .. LocateHandleBuffer */
+    void *_pad1[28]; /* RaiseTPL .. GetNextMonotonicCount */
+    EFI_STATUS (EFIAPI *Stall)(UINTN Microseconds);
+    void *_pad2[8]; /* SetWatchdogTimer .. LocateHandleBuffer */
     EFI_STATUS (EFIAPI *LocateProtocol)(EFI_GUID *Protocol, void *Registration, void **Interface);
 };
 
@@ -184,6 +186,7 @@ static CHAR16 *volatile hello_message =
  * pixel-drawn version (used when the console font can't show CJK/Braille). */
 
 #include "glyphs.h"
+#include "animation.h"
 
 #define MAX_LINES 200
 #define LINEBUF_CAP 256
@@ -402,13 +405,33 @@ static void draw_line(UINT32 *fb, UINTN stride, UINTN fbw, UINTN fbh, UINTN y, c
     }
 }
 
-static void gop_render(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, UINTN top, UINTN rowsPerScreen)
+/* --- Small looping ASCII animation panel, pinned to the top-right of the
+ * screen so it shows up next to the dragon art once you scroll to it. --- */
+
+#define ANIM_FRAME_US 125000ULL /* ~8 fps; full-screen redraw happens each tick */
+
+static void draw_anim_frame(UINT32 *fb, UINTN stride, UINTN fbw, UINTN fbh, UINTN x0, UINTN y0, UINTN frameIdx)
+{
+    UINTN r, c;
+    for (r = 0; r < ANIM_ROWS; r++) {
+        UINTN y = y0 + r * ASCII_GLYPH_H;
+        for (c = 0; c < ANIM_COLS; c++) {
+            UINTN x = x0 + c * ASCII_GLYPH_W;
+            CHAR16 ch = (CHAR16)(unsigned char)anim_frames[frameIdx][r][c];
+            if (ch != L' ') draw_char(fb, stride, fbw, fbh, x, y, ch);
+        }
+    }
+}
+
+static void gop_render(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, UINTN top, UINTN rowsPerScreen, UINTN animFrame)
 {
     UINT32 *fb = (UINT32 *)(UINTN)gop->Mode->FrameBufferBase;
     UINTN stride = gop->Mode->Info->PixelsPerScanLine;
     UINTN fbw = gop->Mode->Info->HorizontalResolution;
     UINTN fbh = gop->Mode->Info->VerticalResolution;
     UINTN visible = (rowsPerScreen > 1) ? rowsPerScreen - 1 : rowsPerScreen;
+    UINTN panelW = ANIM_COLS * ASCII_GLYPH_W;
+    UINTN panelX = (fbw > panelW + ASCII_GLYPH_W) ? fbw - panelW - ASCII_GLYPH_W : 0;
     UINTN i, y, x2;
 
     for (y = 0; y < fbh; y++) {
@@ -420,27 +443,61 @@ static void gop_render(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, UINTN top, UINTN rowsP
         draw_line(fb, stride, fbw, fbh, i * ASCII_GLYPH_H, line_start[idx], line_len[idx]);
     }
     draw_line(fb, stride, fbw, fbh, (rowsPerScreen - 1) * ASCII_GLYPH_H, help_text, chr16len(help_text));
+    draw_anim_frame(fb, stride, fbw, fbh, panelX, ASCII_GLYPH_H, animFrame);
 }
 
-static void gop_pager_run(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn)
+/* Non-blocking: returns -1 to quit, 0 to keep going (newTop may be unchanged
+ * if no key was waiting). Lets the pager animate while idle. */
+static int gop_poll_key(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn, UINTN top, UINTN rows, UINTN maxTop, UINTN *newTop)
+{
+    EFI_INPUT_KEY key;
+    EFI_STATUS status = ConIn->ReadKeyStroke(ConIn, &key);
+
+    *newTop = top;
+    if (status != EFI_SUCCESS) return 0; /* EFI_NOT_READY: nothing pressed */
+    if (key.UnicodeChar == L'q' || key.UnicodeChar == L'Q') return -1;
+
+    switch (key.ScanCode) {
+        case 0x01: *newTop = (top > 0) ? top - 1 : 0; break;
+        case 0x02: *newTop = (top < maxTop) ? top + 1 : maxTop; break;
+        case 0x09: *newTop = (top > rows - 1) ? top - (rows - 1) : 0; break;
+        case 0x0A:
+            *newTop = top + (rows - 1);
+            if (*newTop > maxTop) *newTop = maxTop;
+            break;
+        case 0x17: return -1; /* Escape */
+        default: break;
+    }
+    return 0;
+}
+
+static void gop_pager_run(EFI_BOOT_SERVICES *bs, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn)
 {
     UINTN fbh = gop->Mode->Info->VerticalResolution;
     UINTN rows = fbh / ASCII_GLYPH_H;
     UINTN top = 0, maxTop;
+    UINTN animFrame = 0;
 
     if (rows < 2) rows = 2;
     maxTop = (total_lines > rows - 1) ? total_lines - (rows - 1) : 0;
 
-    gop_render(gop, top, rows);
+    gop_render(gop, top, rows, animFrame);
 
     if (!ConIn) return;
 
     for (;;) {
         UINTN newTop;
-        if (pager_next_top(ConIn, top, rows, maxTop, &newTop)) break;
-        if (newTop != top) {
-            top = newTop;
-            gop_render(gop, top, rows);
+        if (gop_poll_key(ConIn, top, rows, maxTop, &newTop) < 0) break;
+        top = newTop;
+
+        animFrame = (animFrame + 1) % ANIM_FRAME_COUNT;
+        gop_render(gop, top, rows, animFrame);
+
+        if (bs && bs->Stall) {
+            bs->Stall(ANIM_FRAME_US);
+        } else {
+            UINTN n;
+            for (n = 0; n < 2000000; n++) __asm__ volatile("pause");
         }
     }
 }
@@ -465,7 +522,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
     }
 
     if (gop && gop->Mode && gop->Mode->Info && gop->Mode->FrameBufferBase) {
-        gop_pager_run(gop, ConIn);
+        gop_pager_run(SystemTable->BootServices, gop, ConIn);
     } else if (ConOut) {
         text_pager_run(ConOut, ConIn);
     }
