@@ -4,10 +4,21 @@ typedef unsigned long long UINTN;
 typedef unsigned int UINT32;
 typedef int INT32;
 typedef unsigned short CHAR16;
+typedef unsigned char UINT8;
+typedef unsigned short UINT16;
+typedef unsigned long long UINT64;
+typedef UINT64 EFI_PHYSICAL_ADDRESS;
 typedef void *EFI_HANDLE;
 #define EFIAPI __attribute__((ms_abi))
 #define EFI_SUCCESS 0ULL
 #define EFI_NOT_READY 0x8000000000000006ULL
+
+typedef struct {
+    UINT32 Data1;
+    UINT16 Data2;
+    UINT16 Data3;
+    UINT8 Data4[8];
+} EFI_GUID;
 
 typedef struct {
     unsigned long long Signature;
@@ -45,6 +56,55 @@ struct EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL {
     SIMPLE_TEXT_OUTPUT_MODE *Mode;
 };
 
+/* --- Graphics Output Protocol (GOP), minimal subset we need --- */
+
+typedef enum {
+    PixelRedGreenBlueReserved8BitPerColor,
+    PixelBlueGreenRedReserved8BitPerColor,
+    PixelBitMask,
+    PixelBltOnly,
+    PixelFormatMax
+} EFI_GRAPHICS_PIXEL_FORMAT;
+
+typedef struct {
+    UINT32 RedMask, GreenMask, BlueMask, ReservedMask;
+} EFI_PIXEL_BITMASK;
+
+typedef struct {
+    UINT32 Version;
+    UINT32 HorizontalResolution;
+    UINT32 VerticalResolution;
+    EFI_GRAPHICS_PIXEL_FORMAT PixelFormat;
+    EFI_PIXEL_BITMASK PixelInformation;
+    UINT32 PixelsPerScanLine;
+} EFI_GRAPHICS_OUTPUT_MODE_INFORMATION;
+
+typedef struct {
+    UINT32 MaxMode;
+    UINT32 Mode;
+    EFI_GRAPHICS_OUTPUT_MODE_INFORMATION *Info;
+    UINTN SizeOfInfo;
+    EFI_PHYSICAL_ADDRESS FrameBufferBase;
+    UINTN FrameBufferSize;
+} EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE;
+
+typedef struct EFI_GRAPHICS_OUTPUT_PROTOCOL EFI_GRAPHICS_OUTPUT_PROTOCOL;
+struct EFI_GRAPHICS_OUTPUT_PROTOCOL {
+    void *QueryMode;
+    void *SetMode;
+    void *Blt;
+    EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE *Mode;
+};
+
+/* --- Boot Services, only far enough to reach LocateProtocol (service #38) --- */
+
+typedef struct EFI_BOOT_SERVICES EFI_BOOT_SERVICES;
+struct EFI_BOOT_SERVICES {
+    EFI_TABLE_HEADER Hdr;
+    void *_pad[37]; /* RaiseTPL .. LocateHandleBuffer */
+    EFI_STATUS (EFIAPI *LocateProtocol)(EFI_GUID *Protocol, void *Registration, void **Interface);
+};
+
 typedef struct {
     EFI_TABLE_HEADER Hdr;
     CHAR16 *FirmwareVendor;
@@ -53,6 +113,12 @@ typedef struct {
     EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn;
     EFI_HANDLE ConsoleOutHandle;
     EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut;
+    EFI_HANDLE StandardErrorHandle;
+    void *StdErr;
+    void *RuntimeServices;
+    EFI_BOOT_SERVICES *BootServices;
+    UINTN NumberOfTableEntries;
+    void *ConfigurationTable;
 } EFI_SYSTEM_TABLE;
 
 static CHAR16 *volatile hello_message =
@@ -113,7 +179,11 @@ static CHAR16 *volatile hello_message =
     L"⠄⠄⠄⠄⠄⠄⣿⣿⠃⣦⣄⣿⣿⣿⠇⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄\r\n"
     L"⠄⠄⠄⠄⠄⢸⣿⠗⢈⡶⣷⣿⣿⡏⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄⠄";
 
-/* --- Simple scrollback pager for the text above --- */
+/* --- Scrollback pager for the text above. Shared line table, two renderers:
+ * text_pager_run() for the plain UEFI text console, gop_pager_run() for a
+ * pixel-drawn version (used when the console font can't show CJK/Braille). */
+
+#include "glyphs.h"
 
 #define MAX_LINES 200
 #define LINEBUF_CAP 256
@@ -150,6 +220,48 @@ static void split_lines(CHAR16 *msg)
     }
 }
 
+static const CHAR16 *help_text = L"[Up/Down] scroll  [PgUp/PgDn] page  [Q] quit";
+
+static UINTN chr16len(const CHAR16 *s)
+{
+    UINTN n = 0;
+    while (s[n]) n++;
+    return n;
+}
+
+/* Reads the next key, blocking via busy-poll, and turns it into a scroll
+ * delta. Returns 0 normally, non-zero to request quitting the pager. */
+static int pager_next_top(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn, UINTN top, UINTN rows, UINTN maxTop, UINTN *newTop)
+{
+    EFI_INPUT_KEY key;
+    EFI_STATUS status;
+
+    *newTop = top;
+    for (;;) {
+        while ((status = ConIn->ReadKeyStroke(ConIn, &key)) == EFI_NOT_READY) {
+            __asm__ volatile("pause");
+        }
+        if (status != EFI_SUCCESS) continue;
+        if (key.UnicodeChar == L'q' || key.UnicodeChar == L'Q') return 1;
+
+        switch (key.ScanCode) {
+            case 0x01: *newTop = (top > 0) ? top - 1 : 0; return 0;
+            case 0x02: *newTop = (top < maxTop) ? top + 1 : maxTop; return 0;
+            case 0x09:
+                *newTop = (top > rows - 1) ? top - (rows - 1) : 0;
+                return 0;
+            case 0x0A:
+                *newTop = top + (rows - 1);
+                if (*newTop > maxTop) *newTop = maxTop;
+                return 0;
+            case 0x17: /* Escape */ return 1;
+            default: continue;
+        }
+    }
+}
+
+/* --- Text-console pager (fallback when GOP isn't available) --- */
+
 static void print_line(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut, UINTN idx)
 {
     UINTN len = line_len[idx];
@@ -162,7 +274,7 @@ static void print_line(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut, UINTN idx)
     ConOut->OutputString(ConOut, linebuf);
 }
 
-static void render(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut, UINTN top, UINTN rows)
+static void text_render(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut, UINTN top, UINTN rows)
 {
     UINTN visible = (rows > 1) ? rows - 1 : rows;
     UINTN i;
@@ -175,21 +287,13 @@ static void render(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut, UINTN top, UINTN row
         print_line(ConOut, idx);
     }
     ConOut->SetCursorPosition(ConOut, 0, rows - 1);
-    ConOut->OutputString(ConOut, L"[Up/Down] scroll  [PgUp/PgDn] page  [Q] quit");
+    ConOut->OutputString(ConOut, (CHAR16 *)help_text);
 }
 
-EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
+static void text_pager_run(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut, EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn)
 {
-    EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut = SystemTable->ConOut;
-    EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn = SystemTable->ConIn;
     UINTN cols = 80, rows = 25;
-    UINTN top, maxTop;
-
-    (void)ImageHandle;
-
-    if (!ConOut) return EFI_SUCCESS;
-
-    split_lines((CHAR16 *)hello_message);
+    UINTN top = 0, maxTop;
 
     if (ConOut->QueryMode) {
         ConOut->QueryMode(ConOut, (UINTN)ConOut->Mode->Mode, &cols, &rows);
@@ -197,50 +301,175 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
     (void)cols;
     if (rows < 2) rows = 2;
 
-    top = 0;
     maxTop = (total_lines > rows - 1) ? total_lines - (rows - 1) : 0;
+    text_render(ConOut, top, rows);
 
-    render(ConOut, top, rows);
-
-    if (!ConIn) return EFI_SUCCESS;
+    if (!ConIn) return;
 
     for (;;) {
-        EFI_INPUT_KEY key;
-        EFI_STATUS status;
-        UINTN newTop = top;
-
-        while ((status = ConIn->ReadKeyStroke(ConIn, &key)) == EFI_NOT_READY) {
-            __asm__ volatile("pause");
-        }
-        if (status != EFI_SUCCESS) continue;
-
-        if (key.UnicodeChar == L'q' || key.UnicodeChar == L'Q') break;
-
-        switch (key.ScanCode) {
-            case 0x01: /* Up */
-                newTop = (top > 0) ? top - 1 : 0;
-                break;
-            case 0x02: /* Down */
-                newTop = (top < maxTop) ? top + 1 : maxTop;
-                break;
-            case 0x09: /* Page Up */
-                newTop = (top > rows - 1) ? top - (rows - 1) : 0;
-                break;
-            case 0x0A: /* Page Down */
-                newTop = top + (rows - 1);
-                if (newTop > maxTop) newTop = maxTop;
-                break;
-            case 0x17: /* Escape */
-                goto done;
-            default:
-                continue;
-        }
+        UINTN newTop;
+        if (pager_next_top(ConIn, top, rows, maxTop, &newTop)) break;
         if (newTop != top) {
             top = newTop;
-            render(ConOut, top, rows);
+            text_render(ConOut, top, rows);
         }
     }
+}
 
-done:
+/* --- GOP pixel pager: draws CJK/Braille glyphs the console font can't --- */
+
+static void draw_glyph_bits(UINT32 *fb, UINTN stride, UINTN fbw, UINTN fbh,
+                             UINTN x0, UINTN y0, const UINT8 *bits, UINTN w, UINTN h, UINTN bpr)
+{
+    UINTN row, col;
+    for (row = 0; row < h; row++) {
+        UINTN yy = y0 + row;
+        if (yy >= fbh) break;
+        for (col = 0; col < w; col++) {
+            UINTN xx = x0 + col;
+            if (xx >= fbw) continue;
+            UINT8 byte = bits[row * bpr + col / 8];
+            if ((byte >> (7 - (col % 8))) & 1) fb[yy * stride + xx] = 0x00FFFFFFu;
+        }
+    }
+}
+
+/* Braille Patterns (U+2800-U+28FF): bit N of the low byte is dot N+1, laid
+ * out as 2 columns x 4 rows. Decoded directly instead of needing a font. */
+static void draw_braille(UINT32 *fb, UINTN stride, UINTN fbw, UINTN fbh,
+                          UINTN x0, UINTN y0, UINTN cellW, UINTN cellH, UINT32 dots)
+{
+    static const UINT8 dot_row[8] = {0, 1, 2, 0, 1, 2, 3, 3};
+    static const UINT8 dot_col[8] = {0, 0, 0, 1, 1, 1, 0, 1};
+    UINTN dotW = cellW / 2;
+    UINTN dotH = cellH / 4;
+    UINTN i;
+
+    for (i = 0; i < 8; i++) {
+        UINTN rr, cc;
+        UINTN dx, dy;
+        if (!(dots & (1u << i))) continue;
+        dx = x0 + dot_col[i] * dotW;
+        dy = y0 + dot_row[i] * dotH;
+        for (rr = 0; rr < dotH; rr++) {
+            UINTN yy = dy + rr;
+            if (yy >= fbh) break;
+            for (cc = 0; cc < dotW; cc++) {
+                UINTN xx = dx + cc;
+                if (xx >= fbw) continue;
+                fb[yy * stride + xx] = 0x00FFFFFFu;
+            }
+        }
+    }
+}
+
+static UINTN char_cell_width(CHAR16 c)
+{
+    if (c >= 0x20 && c <= 0x7E) return ASCII_GLYPH_W;
+    if (c >= 0x2800 && c <= 0x28FF) return ASCII_GLYPH_W;
+    return CJK_GLYPH_W;
+}
+
+static void draw_char(UINT32 *fb, UINTN stride, UINTN fbw, UINTN fbh, UINTN x, UINTN y, CHAR16 c)
+{
+    UINTN i;
+
+    if (c >= 0x2800 && c <= 0x28FF) {
+        draw_braille(fb, stride, fbw, fbh, x, y, ASCII_GLYPH_W, ASCII_GLYPH_H, (UINT32)(c - 0x2800));
+        return;
+    }
+    if (c >= 0x20 && c <= 0x7E) {
+        draw_glyph_bits(fb, stride, fbw, fbh, x, y, ascii_glyph_bits[c - 0x20],
+                         ASCII_GLYPH_W, ASCII_GLYPH_H, ASCII_GLYPH_BPR);
+        return;
+    }
+    for (i = 0; i < CJK_GLYPH_COUNT; i++) {
+        if (cjk_glyphs[i].codepoint == (UINT32)c) {
+            draw_glyph_bits(fb, stride, fbw, fbh, x, y, cjk_glyphs[i].bits,
+                             CJK_GLYPH_W, CJK_GLYPH_H, CJK_GLYPH_BPR);
+            return;
+        }
+    }
+    /* Unknown code point: leave blank rather than guess. */
+}
+
+static void draw_line(UINT32 *fb, UINTN stride, UINTN fbw, UINTN fbh, UINTN y, const CHAR16 *s, UINTN len)
+{
+    UINTN i, x = 0;
+    for (i = 0; i < len; i++) {
+        draw_char(fb, stride, fbw, fbh, x, y, s[i]);
+        x += char_cell_width(s[i]);
+    }
+}
+
+static void gop_render(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, UINTN top, UINTN rowsPerScreen)
+{
+    UINT32 *fb = (UINT32 *)(UINTN)gop->Mode->FrameBufferBase;
+    UINTN stride = gop->Mode->Info->PixelsPerScanLine;
+    UINTN fbw = gop->Mode->Info->HorizontalResolution;
+    UINTN fbh = gop->Mode->Info->VerticalResolution;
+    UINTN visible = (rowsPerScreen > 1) ? rowsPerScreen - 1 : rowsPerScreen;
+    UINTN i, y, x2;
+
+    for (y = 0; y < fbh; y++) {
+        for (x2 = 0; x2 < fbw; x2++) fb[y * stride + x2] = 0;
+    }
+    for (i = 0; i < visible; i++) {
+        UINTN idx = top + i;
+        if (idx >= total_lines) break;
+        draw_line(fb, stride, fbw, fbh, i * ASCII_GLYPH_H, line_start[idx], line_len[idx]);
+    }
+    draw_line(fb, stride, fbw, fbh, (rowsPerScreen - 1) * ASCII_GLYPH_H, help_text, chr16len(help_text));
+}
+
+static void gop_pager_run(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn)
+{
+    UINTN fbh = gop->Mode->Info->VerticalResolution;
+    UINTN rows = fbh / ASCII_GLYPH_H;
+    UINTN top = 0, maxTop;
+
+    if (rows < 2) rows = 2;
+    maxTop = (total_lines > rows - 1) ? total_lines - (rows - 1) : 0;
+
+    gop_render(gop, top, rows);
+
+    if (!ConIn) return;
+
+    for (;;) {
+        UINTN newTop;
+        if (pager_next_top(ConIn, top, rows, maxTop, &newTop)) break;
+        if (newTop != top) {
+            top = newTop;
+            gop_render(gop, top, rows);
+        }
+    }
+}
+
+/* GOP GUID: 9042A9DE-23DC-4A38-96FB-7ADED080516A */
+static EFI_GUID gEfiGraphicsOutputProtocolGuid = {
+    0x9042a9de, 0x23dc, 0x4a38, {0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a}
+};
+
+EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
+{
+    EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut = SystemTable->ConOut;
+    EFI_SIMPLE_TEXT_INPUT_PROTOCOL *ConIn = SystemTable->ConIn;
+    EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = 0;
+
+    (void)ImageHandle;
+
+    split_lines((CHAR16 *)hello_message);
+
+    if (SystemTable->BootServices) {
+        SystemTable->BootServices->LocateProtocol(&gEfiGraphicsOutputProtocolGuid, 0, (void **)&gop);
+    }
+
+    if (gop && gop->Mode && gop->Mode->Info && gop->Mode->FrameBufferBase) {
+        gop_pager_run(gop, ConIn);
+    } else if (ConOut) {
+        text_pager_run(ConOut, ConIn);
+    }
+
     return EFI_SUCCESS;
 }
+
