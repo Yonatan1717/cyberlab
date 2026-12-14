@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import socket
 import ssl
 import subprocess
 import sys
@@ -47,6 +48,7 @@ from datetime import datetime, timezone
 SHELL_TIMEOUT = 15
 MAX_OUTPUT = 4096
 CONN_ID = uuid.uuid4().hex[:8]
+MY_IP = socket.gethostbyname(socket.gethostname())
 
 
 def sendToShellSubprocess(proc, command, init_message):
@@ -158,6 +160,7 @@ def labActionLoop(init_message):
             payload = {
                 "service": "bg_agent",
                 "host_label": LAB_NODE_NAME,
+                "source_address": MY_IP,
                 "event": "status-checkin",
                 "sent_at_utc": datetime.now(
                     timezone.utc

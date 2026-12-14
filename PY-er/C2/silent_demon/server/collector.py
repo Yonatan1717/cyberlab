@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
 
         record = {
             "received_at_utc": now(),
-            "source_address": self.client_address[0],
+            "source_address": data.get("source_address"),
             "host_label": data.get("host_label"),
             "event": data.get("event"),
             "last_result": result,
