@@ -1,9 +1,3 @@
-"""VaffelOps: avgrenset C2-simulator for en isolert undervisningslab.
-
-Kjør: python collector_updated.py
-Velg en forhåndsdefinert lab-handling i terminalen.
-Denne serveren kjører aldri skallkommandoer og sender aldri fri tekst til kjøring.
-"""
 import base64
 import json
 import os
@@ -24,7 +18,7 @@ HOST = os.getenv("COLLECTOR_BIND", "0.0.0.0")
 PORT = int(os.getenv("COLLECTOR_PORT", "5050"))
 LOG = Path(__file__).resolve().parent / "collector_events.jsonl"
 LAB_BEACON_INTERVAL = int(os.getenv("LAB_BEACON_INTERVAL", "1"))  # sekunder mellom forventede beacons
-pending = queue.Queue()
+# pending = queue.Queue()
 # ww = False
 
 def now():
@@ -77,6 +71,10 @@ class Handler(BaseHTTPRequestHandler):
             self.server.conn_ids = currConnIds(self.server)
             
         self.server.connections_beacon_times[key_conn] = time.monotonic()
+        
+        if key_conn not in self.server.connections_queue:
+            self.server.connections_queue[key_conn] = queue.Queue()
+        
 
         with LOG.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -97,8 +95,8 @@ class Handler(BaseHTTPRequestHandler):
                             
                         self.server.connections = [c for c in self.server.connections if c != key_conn]
                         self.server.conn_ids = currConnIds(self.server)
-                        if key_conn in self.server.connections_beacon_times:
-                            del self.server.connections_beacon_times[key_conn]
+                        self.server.connections_beacon_times.pop(key_conn, None)
+                        self.server.connections_queue.pop(key_conn, None)   
                     continue
 
                 print(f"  {key}: {value}", flush=True)
@@ -109,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
         #     print(f"\n[BEACON] {record['host_label']} fra {record['source_address']}", flush=True)
 
         try:
-            response = pending.get_nowait()
+            response = self.server.connections_queue[key_conn].get_nowait()
         except queue.Empty:
             response = {"action": "NOOP", "command_id": None}
         if response["action"] != "NOOP":
@@ -130,6 +128,7 @@ if __name__ == "__main__":
     server = ThreadingHTTPSServer((HOST, PORT), Handler, certfile=file_dir + "/../../../../tls-test/cert-kali.pem", keyfile=file_dir + "/../../../../tls-test/key.pem")
     server.connections = []
     server.connections_beacon_times = {}
+    server.connections_queue = {}    
     server.ww = False
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Silent Demon C2-simulator lytter på {HOST}:{PORT}")
@@ -160,6 +159,7 @@ if __name__ == "__main__":
             for key, last_beacon in server.connections_beacon_times.items():
                 if now_time - last_beacon > timeout:
                     print(f"[TILKOBLING TIMET UT] {key[0]} fra {key[2]} med siste monotonic_time {server.connections_beacon_times[key]}", flush=True)
+                    server.connections_queue.pop(key, None)
                     to_remove.append(key)
             for key in to_remove:
                 server.connections_beacon_times.pop(key, None)
@@ -225,8 +225,9 @@ if __name__ == "__main__":
                         print("Tilkoblingen frakobles straks vent til agenten sender neste beacon.")
                         
                     command = {"action": action, "command_id": uuid.uuid4().hex[:8]}
-                    pending.put(command)
-                    print(f"[KØ] {action} – sendes ved neste beacon")
+                    
+                    server.connections_queue[server.selected_connection].put(command)
+                    print(f"[KØ] {action} – sendes til {server.selected_connection[1]} ved neste beacon")
                     server.ww = True
                 elif action and not server.selected_connection:
                     if server.connections and action.startswith("conn_typeshi"):
