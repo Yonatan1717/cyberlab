@@ -112,7 +112,7 @@ try {
     $handledHostListPath = "$sharePath\handledHosts.txt"
     $handledHostsList    = @()
 
-    $adminUName      = "Administrator"
+    $adminUName      = "NVIDIA\Administrator"
     $adminPassword   = "Superhemmelig123!"
     $adminCredential = New-Object System.Management.Automation.PSCredential (
         $adminUName,
