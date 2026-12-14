@@ -88,11 +88,11 @@ GOCRAZY:
 ps2exe -inputFile .\PS1-er\GO-CRAZY\goCrazyNoisey.ps1 -outputFile .\PS1-er\GO-CRAZY\goCrazyNoisey.exe
 
 SilentDemonAgent:
-C:\Users\nanik\mypyenv\VaffelOps_Lab\PS1-er\pyins.ps1 -Distpath PY-er\C2\silent_demon\EXE-er\ -PYscript PY-er\C2\silent_demon\agent\app.py -AdminRequired -NoWindow
+.\PS1-er\pyins.ps1 -Distpath PY-er\C2\silent_demon\EXE-er\ -PYscript PY-er\C2\silent_demon\agent\app.py -AdminRequired -NoWindow
 
 CamGobblerServer:
-C:\Users\nanik\mypyenv\VaffelOps_Lab\PS1-er\pyins.ps1 -Distpath .\PY-er\CAM\EXE-er\ -PYscript .\PY-er\CAM\server\camGobblerServer.py 
+.\PS1-er\pyins.ps1 -Distpath .\PY-er\CAM\EXE-er\ -PYscript .\PY-er\CAM\server\camGobblerServer.py 
 
 CamGobblerAgent:
-C:\Users\nanik\mypyenv\VaffelOps_Lab\PS1-er\pyins.ps1 -Distpath .\PY-er\CAM\EXE-er\ -PYscript .\PY-er\CAM\agent\camGobblerAgent.py -NoWindow
+.\PS1-er\pyins.ps1 -Distpath .\PY-er\CAM\EXE-er\ -PYscript .\PY-er\CAM\agent\camGobblerAgent.py -NoWindow
 

