@@ -3,16 +3,16 @@
 
 param(
     [Parameter(Mandatory=$true)]
-    [string]$SourceScript,          # Full sti til .ps1-filen du vil bruke som shutdown-script
+    [string]$SourceScript,    
 
     [Parameter(Mandatory=$false)]
-    [string]$SourceExtraFile,       # Valgfri ekstra fil (f.eks. config, dll, etc.)
+    [string]$SourceExtraFile,
 
     [Parameter(Mandatory=$false)]
     [string]$GpoName = "NVIDIA - Endpoint Security typeship",
 
     [Parameter(Mandatory=$false)]
-    [string]$TargetOu = ""          # Valgfri DistinguishedName til OU for automatisk lenking (tom = domenerot)
+    [string]$TargetOu = ""
 )
 
 # ============================================================
@@ -31,14 +31,11 @@ $GpoPath = "\\$Domain\SYSVOL\$Domain\Policies\$GpoGuid"
 $ScriptsFolder = Join-Path $GpoPath "Machine\Scripts"
 $ShutdownFolder = Join-Path $ScriptsFolder "Shutdown"
 
-# Opprett Machine\Scripts\Shutdown hvis den ikke finnes
 if (-not (Test-Path $ShutdownFolder)) {
     New-Item -Path $ShutdownFolder -ItemType Directory -Force | Out-Null
 }
 
-# ============================================================
 # 2. Kopier filene inn i GPO-ens Shutdown-mappe i SYSVOL
-# ============================================================
 $ScriptName = Split-Path $SourceScript -Leaf
 $DestScript = Join-Path $ShutdownFolder $ScriptName
 Copy-Item -Path $SourceScript -Destination $DestScript -Force
@@ -49,9 +46,7 @@ if ($SourceExtraFile -and (Test-Path $SourceExtraFile)) {
     Copy-Item -Path $SourceExtraFile -Destination $DestExtra -Force
 }
 
-# ============================================================
 # 3. Skriv psscripts.ini (og tom scripts.ini som GPMC forventer)
-# ============================================================
 $EmptyScriptsIni = Join-Path $ScriptsFolder "scripts.ini"
 if (-not (Test-Path $EmptyScriptsIni)) {
     [System.IO.File]::WriteAllText($EmptyScriptsIni, "", [System.Text.Encoding]::Unicode)
@@ -65,9 +60,7 @@ $IniContent = @"
 "@
 [System.IO.File]::WriteAllText($PsScriptsIniPath, $IniContent, [System.Text.Encoding]::Unicode)
 
-# ============================================================
 # 4. Registrer CSE GUID og synkroniser versjonsnummer i AD + GPT.INI
-# ============================================================
 $GpoAdObject = Get-ADObject -Filter "Name -eq '$GpoGuid'" `
     -SearchBase "CN=Policies,CN=System,$($DomainObj.DistinguishedName)" `
     -Properties gPCMachineExtensionNames, versionNumber, displayName
@@ -98,9 +91,7 @@ displayName=$($GpoAdObject.displayName)
 "@
 Set-Content -Path $GptIniPath -Value $GptContent -Encoding ASCII -Force
 
-# ============================================================
 # 5. Lenk GPO til OU eller domenerot hvis den ikke allerede er lenket
-# ============================================================
 $LinkTarget = if ([string]::IsNullOrWhiteSpace($TargetOu)) { $DomainObj.DistinguishedName } else { $TargetOu }
 $ExistingLink = (Get-GPInheritance -Target $LinkTarget).GpoLinks | Where-Object { $_.GpoId -eq $Gpo.Id }
 
@@ -108,4 +99,3 @@ if (-not $ExistingLink) {
     New-GPLink -Name $GpoName -Target $LinkTarget | Out-Null
 }
 
-Write-Host "Ferdig! GPO '$GpoName' (versjon $NewVersion) er klar og lenket til '$LinkTarget'." -ForegroundColor Green
