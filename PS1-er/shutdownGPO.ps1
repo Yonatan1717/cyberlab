@@ -9,7 +9,7 @@ param(
     [string]$SourceExtraFile,       # Valgfri ekstra fil (f.eks. config, dll, etc.)
 
     [Parameter(Mandatory=$false)]
-    [string]$GpoName = "NVIDIA - Endpoint Security typeshi",
+    [string]$GpoName = "Test Shutdown GPO",
 
     [Parameter(Mandatory=$false)]
     [string]$ScriptSubFolder = "ShutdownScripts"   # Mappe under Scripts i SYSVOL
