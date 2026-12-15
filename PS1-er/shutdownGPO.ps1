@@ -90,7 +90,6 @@ $IniContent = @"
 # Hvis det allerede finnes scripts, kan du utvide logikken.
 # For enkelhet overskriver vi her.
 Set-Content -Path $ScriptsIniPath -Value $IniContent -Encoding Unicode -Force
-Write-Host "Satte shutdown-script i GPO: $RelativeScriptPath" -ForegroundColor Green
 
 # Oppdater GPT.ini versjon (viktig for at klientene skal hente endringen)
 $GptIniPath = Join-Path $GpoPath "GPT.INI"
