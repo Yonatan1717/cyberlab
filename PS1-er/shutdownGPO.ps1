@@ -47,7 +47,7 @@ if ($SourceExtraFile -and (Test-Path $SourceExtraFile)) {
 $Gpo = Get-GPO -Name $GpoName -ErrorAction SilentlyContinue
 
 if (-not $Gpo) {
-    $Gpo = New-GPO -Name $GpoName -Comment "Automatisk opprettet – Shutdown script"
+    $Gpo = New-GPO -Name $GpoName -Comment "Automatisk opprettet - Shutdown script"
 } else {
 }
 
