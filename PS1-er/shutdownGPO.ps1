@@ -21,13 +21,9 @@ param(
 $Domain = (Get-ADDomain).DNSRoot
 $SysvolScripts = "\\$Domain\SYSVOL\$Domain\scripts\$ScriptSubFolder"
 
-Write-Host "Domain: $Domain" -ForegroundColor Cyan
-Write-Host "Målmappe: $SysvolScripts" -ForegroundColor Cyan
-
 # Opprett mappen hvis den ikke finnes
 if (-not (Test-Path $SysvolScripts)) {
     New-Item -Path $SysvolScripts -ItemType Directory -Force | Out-Null
-    Write-Host "Opprettet mappe: $SysvolScripts" -ForegroundColor Green
 }
 
 # ============================================================
@@ -37,14 +33,12 @@ $ScriptName = Split-Path $SourceScript -Leaf
 $DestScript = Join-Path $SysvolScripts $ScriptName
 
 Copy-Item -Path $SourceScript -Destination $DestScript -Force
-Write-Host "Kopierte skript: $DestScript" -ForegroundColor Green
 
 $ExtraFileName = $null
 if ($SourceExtraFile -and (Test-Path $SourceExtraFile)) {
     $ExtraFileName = Split-Path $SourceExtraFile -Leaf
     $DestExtra = Join-Path $SysvolScripts $ExtraFileName
     Copy-Item -Path $SourceExtraFile -Destination $DestExtra -Force
-    Write-Host "Kopierte ekstrafil: $DestExtra" -ForegroundColor Green
 }
 
 # ============================================================
@@ -54,9 +48,7 @@ $Gpo = Get-GPO -Name $GpoName -ErrorAction SilentlyContinue
 
 if (-not $Gpo) {
     $Gpo = New-GPO -Name $GpoName -Comment "Automatisk opprettet – Shutdown script"
-    Write-Host "Opprettet ny GPO: $GpoName" -ForegroundColor Green
 } else {
-    Write-Host "Fant eksisterende GPO: $GpoName" -ForegroundColor Yellow
 }
 
 # ============================================================
@@ -100,24 +92,5 @@ if (Test-Path $GptIniPath) {
         $NewVersion = $OldVersion + 1
         $GptContent = $GptContent -replace "Version=\d+", "Version=$NewVersion"
         Set-Content -Path $GptIniPath -Value $GptContent -Encoding ASCII -Force
-        Write-Host "Oppdaterte GPT.INI versjon til $NewVersion" -ForegroundColor Green
     }
 }
-
-# ============================================================
-# 5. (Valgfritt) Link GPO til et OU
-# ============================================================
-# Fjern kommentaren under og sett ønsket OU hvis du vil linke automatisk
-#
-# $TargetOU = "OU=Servers,DC=contoso,DC=local"
-# New-GPLink -Name $GpoName -Target $TargetOU -LinkEnabled Yes -ErrorAction SilentlyContinue
-# Write-Host "Linket GPO til $TargetOU" -ForegroundColor Green
-
-Write-Host ""
-Write-Host "=== Ferdig ===" -ForegroundColor Cyan
-Write-Host "Skript: $DestScript"
-if ($ExtraFileName) { Write-Host "Ekstrafil: $SysvolScripts\$ExtraFileName" }
-Write-Host "GPO: $GpoName"
-Write-Host ""
-Write-Host "Husk å linke GPO-en til ønsket OU hvis du ikke gjorde det automatisk." -ForegroundColor Yellow
-Write-Host "Klientene må kjøre gpupdate /force (eller vente på neste policy refresh)." -ForegroundColor Yellow
