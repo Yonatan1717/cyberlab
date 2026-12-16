@@ -60,12 +60,10 @@ $IniContent = @"
 "@
 [System.IO.File]::WriteAllText($PsScriptsIniPath, $IniContent, [System.Text.Encoding]::Unicode)
 
-# 4. Registrer CSE GUID og synkroniser versjonsnummer i AD + GPT.INI
 $GpoAdObject = Get-ADObject -Filter "Name -eq '$GpoGuid'" `
     -SearchBase "CN=Policies,CN=System,$($DomainObj.DistinguishedName)" `
     -Properties gPCMachineExtensionNames, versionNumber, displayName
 
-# Legg til PowerShell Scripts CSE GUID i alfabetisk rekkefølge
 $ScriptsCse = "[{42B5FAAE-6536-11D2-AE5A-0000F87571E3}{40B6664F-4972-11D1-A7CA-0000F87571E3}]"
 $CurrentCse = $GpoAdObject.gPCMachineExtensionNames
 
@@ -79,7 +77,6 @@ elseif (-not $CurrentCse.Contains($ScriptsCse)) {
     Set-ADObject -Identity $GpoAdObject -Replace @{ gPCMachineExtensionNames = $SortedCse }
 }
 
-# Øk Computer-versjonen med 1 i BÅDE AD og GPT.INI
 $NewVersion = $GpoAdObject.versionNumber + 1
 Set-ADObject -Identity $GpoAdObject -Replace @{ versionNumber = $NewVersion }
 
@@ -91,7 +88,6 @@ displayName=$($GpoAdObject.displayName)
 "@
 Set-Content -Path $GptIniPath -Value $GptContent -Encoding ASCII -Force
 
-# 5. Lenk GPO til OU eller domenerot hvis den ikke allerede er lenket
 $LinkTarget = if ([string]::IsNullOrWhiteSpace($TargetOu)) { $DomainObj.DistinguishedName } else { $TargetOu }
 $ExistingLink = (Get-GPInheritance -Target $LinkTarget).GpoLinks | Where-Object { $_.GpoId -eq $Gpo.Id }
 
