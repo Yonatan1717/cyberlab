@@ -72,7 +72,7 @@ $CurrentCse = $GpoAdObject.gPCMachineExtensionNames
 if ([string]::IsNullOrEmpty($CurrentCse)) {
     Set-ADObject -Identity $GpoAdObject -Replace @{ gPCMachineExtensionNames = $ScriptsCse }
 }
-elseif ($CurrentCse -notlike "*$([regex]::Escape($ScriptsCse))*") {
+elseif (-not $CurrentCse.Contains($ScriptsCse)) {
     $Blocks = [regex]::Matches($CurrentCse, '\[[^\]]+\]') | ForEach-Object { $_.Value }
     $Blocks += $ScriptsCse
     $SortedCse = ($Blocks | Sort-Object -Unique) -join ""
