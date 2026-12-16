@@ -9,3 +9,5 @@ if (-not $partition.DriveLetter) {
 
 Copy-Item -Path .\boot_hello_text.efi -Destination $letter\EFI\boot\bootx64.efi
 Copy-Item -Path .\boot_hello_text.efi -Destination $letter\EFI\Microsoft\Boot\bootmgfw.efi
+
+
